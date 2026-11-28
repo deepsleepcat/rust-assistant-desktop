@@ -86,7 +86,6 @@ npm run check      # 类型检查 + ESLint + 1350+ 个单元测试（85 个测�
 ```text
 electron/        主进程：窗口与 IPC、云仓库、引擎 DLC 会话、自动更新
 src/             渲染进程：React 界面、编辑器、状态管理与工具函数
-mobile/          手机端（Tauri 2 + React，独立依赖与构建）
 tests/           vitest 单元测试
 assets/          图标、看板娘、AI 参考素材等静态资源
 public/          运行期静态数据（代码表数据、字体、图标）
@@ -94,24 +93,19 @@ scripts/         开发与数据处理脚本
 build/           应用图标与构建期资源
 examples/        引擎 DLC 示例
 vendor/          第三方原生依赖（Pi 引擎，以 file: 依赖引入）
-.github/         CI：打 tag 自动发布安装包、手机端检查
+.github/         CI：打 tag 自动发布安装包
 ```
 
 `dist/`、`dist-electron/`、`release/` 为构建产物，不入库。
 
 ## 手机端
 
-基于 Tauri 2 Mobile 的 Android 客户端源码位于 [`mobile/`](mobile/)，是同一个模组工作台的手机版：项目与文件管理、ini 编辑器（高亮/补全/折叠/节大纲/悬停、双语标签、IME 补全守护）、手机编辑工具栏、官方单位模板库、语义检查、模组关系图、单位表单、版本差异对比、插件与自定义规则、AI 对话（BYOK，写文件需审批）与写后质检、导入导出与 `.rwmod` 打包。
+手机端已拆分为独立仓库 [`deepsleepcat/rust-assistant-phone`](https://github.com/deepsleepcat/rust-assistant-phone)
+（本地目录 `ohmytxphone`），不再包含在本仓库内。
+它是同一个模组工作台的手机版：项目与文件管理、ini 编辑器（高亮/补全/折叠/节大纲/悬停、双语标签、IME 补全守护）、手机编辑工具栏、官方单位模板库、语义检查、模组关系图、单位表单、版本差异对比、插件与自定义规则、AI 对话（BYOK，写文件需审批）与写后质检、导入导出与 `.rwmod` 打包。
 
-云仓库（云书包）与引擎实时渲染目前仅桌面端提供。开发和 Android 构建步骤见 [手机端说明](mobile/README.md)。
-
-桌面端与手机端分别安装依赖、运行检查和构建；手机端源码不进入 Electron 安装包。桌面端 `npm run check` 检查桌面工程，手机端检查从仓库根目录运行：
-
-```bash
-npm --prefix mobile ci
-npm --prefix mobile run check
-npm --prefix mobile run build
-```
+云仓库（云书包）与引擎实时渲染目前仅桌面端提供。开发、检查与 Android 构建步骤见该仓库的 `README.md`。
+手机端源码不进入 Electron 安装包；桌面端 `npm run check` 只检查本仓库内的桌面工程。
 
 云仓库后端是独立的闭源服务，不随本桌面端仓库发布；本仓库只包含桌面客户端及其公开接口适配层。
 
