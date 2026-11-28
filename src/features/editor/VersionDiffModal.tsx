@@ -11,7 +11,7 @@ import { AppIcon } from '../../components/AppIcon'
 import { useEscapeHandler } from '../../utils/modalStack'
 import { getBridge } from '../../services/bridge'
 import { getGameVersions, loadCodeData } from '../../services/codeData'
-import { getVersionDiff, buildUpgradeReport, upgradeReportToText, type UpgradeReport } from '../../services/versionDiff'
+import { getVersionDiff, buildUpgradeReport, upgradeReportToText, upgradeItemLabel, type UpgradeReport } from '../../services/versionDiff'
 
 interface Props {
   onClose: () => void
@@ -251,7 +251,7 @@ export function VersionDiffModal({ onClose }: Props) {
                         <div className="vdiff-report-list">
                           {report.items.map((it, idx) => (
                             <div key={idx} className={`vdiff-report-item ${it.kind === 'must_migrate' ? 'must' : 'new'}`}>
-                              <span className="vdiff-report-kind">{it.kind === 'must_migrate' ? '必须处理' : '可选用'}</span>
+                              <span className="vdiff-report-kind">{upgradeItemLabel(it.kind)}</span>
                               <code>{it.file}{it.line > 0 ? `:${it.line}` : ''}</code>
                               <span className="vdiff-desc">{it.message}</span>
                               <span className="vdiff-desc">{it.suggestion}</span>

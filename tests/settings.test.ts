@@ -32,6 +32,13 @@ describe('设置清洗', () => {
     expect(sanitizeSettings({ theme: 'light' }).theme).toBe('light')
   })
 
+  it('指针引导版本号：短字符串保留，脏值回退空（空 = 从未提示）', () => {
+    expect(sanitizeSettings({ pointerHintVersion: ' 0.6.0 ' }).pointerHintVersion).toBe('0.6.0')
+    for (const bad of [undefined, null, 42, {}, 'x'.repeat(33)]) {
+      expect(sanitizeSettings({ pointerHintVersion: bad }).pointerHintVersion).toBe('')
+    }
+  })
+
   it('非法颜色回退默认值', () => {
     const s = sanitizeSettings({ background: { color: 'red; x' } })
     expect(s.background.color).toBe(DEFAULT_SETTINGS.background.color)

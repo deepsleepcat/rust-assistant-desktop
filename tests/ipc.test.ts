@@ -123,7 +123,7 @@ describe('IPC 通道完整性', () => {
     expect(() => registerIpc(ctx, strictIpc)).not.toThrow()
   })
 
-  it('十四个域注册函数覆盖全部通道（DLC 背景瓦片后 112 个），无遗漏无重复', () => {
+  it('十四个域注册函数覆盖全部通道（配对通道移除后 110 个），无遗漏无重复', () => {
     const { channels, ipc } = createFakeIpc()
     registerStoreIpc(ctx, ipc)
     registerCommunityIpc(ctx, ipc)
@@ -141,9 +141,9 @@ describe('IPC 通道完整性', () => {
     registerEngineDlcIpc(ctx, ipc)
 
     const expected = [
-      // store + 受限社区代理 + 主进程设备认证
+      // store + 受限社区代理 + 主进程账号登录/注册
       'store:get', 'store:set', 'community:request',
-      'auth:status', 'auth:startPairing', 'auth:pollPairing', 'auth:cancelPairing', 'auth:logout',
+      'auth:status', 'auth:login', 'auth:register', 'auth:request-email-verification', 'auth:logout',
       // knowledge
       'knowledge:readDataFile', 'knowledge:info', 'knowledge:checkUpdate', 'knowledge:update', 'knowledge:rollback',
       // git（feat/git-visual-center：+写操作通道）
@@ -182,17 +182,17 @@ describe('IPC 通道完整性', () => {
   })
 })
 
-describe('社区设备认证 IPC', () => {
-  it('只暴露状态式认证方法，认证服务不可用时拒绝', async () => {
+describe('社区账号登录 IPC', () => {
+  it('暴露状态/登录/注册/验证码/退出通道，认证服务不可用时拒绝', async () => {
     const { channels, ipc } = createFakeIpc()
     registerCommunityAuthIpc(ctx, ipc)
-    await expect(invoke(channels, 'auth:status')).rejects.toThrow('云仓库设备认证不可用')
+    await expect(invoke(channels, 'auth:status')).rejects.toThrow('云仓库账号认证不可用')
 
     const auth = {
       status: vi.fn(async () => ({ state: 'signed-out' as const })),
-      startPairing: vi.fn(async () => ({ state: 'pairing' as const, userCode: 'ABCD-1234', expiresAt: 1, pollAfterMs: 1_000 })),
-      pollPairing: vi.fn(async () => ({ state: 'pairing' as const })),
-      cancelPairing: vi.fn(async () => ({ state: 'signed-out' as const })),
+      login: vi.fn(async (username: string, _password: string) => ({ state: 'signed-in' as const, user: { id: 1, username } })),
+      register: vi.fn(async (input: { username: string; password: string }) => ({ state: 'signed-in' as const, user: { id: 2, username: input.username } })),
+      requestEmailVerification: vi.fn(async () => undefined),
       logout: vi.fn(async () => ({ state: 'signed-out' as const })),
       withCredential: vi.fn(),
       invalidate: vi.fn(),
@@ -200,14 +200,10 @@ describe('社区设备认证 IPC', () => {
     }
     ctx.communityAuth = auth
     await expect(invoke(channels, 'auth:status')).resolves.toEqual({ state: 'signed-out' })
-    await expect(invoke(channels, 'auth:startPairing')).resolves.toMatchObject({ userCode: 'ABCD-1234' })
-    await invoke(channels, 'auth:pollPairing')
-    await invoke(channels, 'auth:cancelPairing')
+    await expect(invoke(channels, 'auth:login', 'alice', 'pw-not-a-real-credential')).resolves.toMatchObject({ user: { username: 'alice' } })
     await invoke(channels, 'auth:logout')
     expect(auth.status).toHaveBeenCalledTimes(1)
-    expect(auth.startPairing).toHaveBeenCalledTimes(1)
-    expect(auth.pollPairing).toHaveBeenCalledTimes(1)
-    expect(auth.cancelPairing).toHaveBeenCalledTimes(1)
+    expect(auth.login).toHaveBeenCalledWith('alice', 'pw-not-a-real-credential')
     expect(auth.logout).toHaveBeenCalledTimes(1)
   })
 })

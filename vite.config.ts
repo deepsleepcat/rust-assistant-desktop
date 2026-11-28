@@ -9,6 +9,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // 显式绑定 IPv4 环回：本机 Node 24 对 localhost 的解析优先返回 ::1，
+    // 服务会只监听 IPv6，导致 dev.mjs 的 IPv4 探测与 Electron 加载全部失败。
+    host: '127.0.0.1',
     // 本地预览通过同源代理访问已部署社区服务，避免部署端临时缺失 CORS 响应头时
     // 误把真实社区降级成示例数据；生产 Electron 使用受限 IPC 代理。
     proxy: {

@@ -283,26 +283,21 @@ export interface CommunityAuthUser {
   status?: number
 }
 
-export type CommunityAuthState = 'unavailable' | 'signed-out' | 'pairing' | 'signed-in'
+export type CommunityAuthState = 'unavailable' | 'signed-out' | 'signed-in'
 
 export interface CommunityAuthStatus {
   state: CommunityAuthState
   user?: CommunityAuthUser
-  pollAfterMs?: number
-}
-
-export interface CommunityAuthPairing {
-  state: 'pairing'
-  userCode: string
-  expiresAt: number
-  pollAfterMs: number
 }
 
 export interface AuthApi {
   status(): Promise<CommunityAuthStatus>
-  startPairing(): Promise<CommunityAuthPairing>
-  pollPairing(): Promise<CommunityAuthStatus>
-  cancelPairing(): Promise<CommunityAuthStatus>
+  /** 账号密码登录：密码透传给主进程换取会话，明文与令牌都不会出现在返回值里。 */
+  login(username: string, password: string): Promise<CommunityAuthStatus>
+  /** 邮箱验证码注册：成功即登录（注册响应与登录同构，令牌进主进程 safeStorage）。 */
+  register(input: { username: string; password: string; email?: string; verificationCode?: string }): Promise<CommunityAuthStatus>
+  /** 请求注册邮箱验证码（服务端限频 3 次/10 分钟/IP+邮箱）。 */
+  requestEmailVerification(email: string): Promise<void>
   logout(): Promise<CommunityAuthStatus>
 }
 

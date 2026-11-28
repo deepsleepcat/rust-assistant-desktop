@@ -13,6 +13,13 @@ export interface WorkbenchConstraints {
 
 export const WORKBENCH_DEFAULTS = { left: 280, right: 430 }
 
+/**
+ * 左栏窄于此宽度时进入「紧凑行」：文件/目录行的悬停操作条不再铺满整行，
+ * 只留重命名与删除，其余低频操作收进「⋯」菜单（见 ProjectPanel 的 RowMoreMenu）。
+ * 取值依据：缩进前缀约 65px + 名字区 + 三按钮操作条约 88px，240px 下名字仍有约 87px。
+ */
+export const NARROW_LEFT_WIDTH = 240
+
 /** 拖动手感边界：比设置滑杆范围略宽，但保证编辑器有基本空间 */
 export const WORKBENCH_CONSTRAINTS: WorkbenchConstraints = {
   minLeft: 180,
@@ -22,8 +29,12 @@ export const WORKBENCH_CONSTRAINTS: WorkbenchConstraints = {
   minEditor: 340,
 }
 
-/** 两条垂直分隔条的命中区总宽（8px × 2）——fitWorkbench 计算可用宽度时要扣掉 */
-export const SPLITTER_TOTAL = 16
+/** 与样式中的 --splitter-hit 对齐；折叠时只扣除仍实际占位的分隔条。 */
+const WORKBENCH_SPLITTER_WIDTH = 8
+
+export function workbenchSplitterSpace(leftExpanded: boolean, rightExpanded: boolean): number {
+  return (Number(leftExpanded) + Number(rightExpanded)) * WORKBENCH_SPLITTER_WIDTH
+}
 
 /** 内部上下分栏比例范围（左栏项目区/右栏对话列表） */
 export const INNER_RATIO_MIN = 0.15
@@ -56,8 +67,7 @@ export function fitWorkbench(
   }
   const L0 = left === 0 ? 0 : clampWidth(left, c.minLeft, c.maxLeft)
   const R0 = right === 0 ? 0 : clampWidth(right, c.minRight, c.maxRight)
-  // 单侧折叠：非折叠侧最多占 containerWidth - minEditor - 分隔条（另一侧 0 时只有一条分隔条）
-  const splitterTotal = L0 === 0 || R0 === 0 ? SPLITTER_TOTAL / 2 : SPLITTER_TOTAL
+  const splitterTotal = workbenchSplitterSpace(L0 > 0, R0 > 0)
   const available = Math.max(0, containerWidth - c.minEditor - splitterTotal)
   if (L0 + R0 <= available) return { left: L0, right: R0 }
   let L = L0

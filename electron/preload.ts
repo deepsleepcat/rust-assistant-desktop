@@ -65,9 +65,10 @@ const api: BridgeApi = {
   },
   auth: {
     status: () => ipcRenderer.invoke('auth:status'),
-    startPairing: () => ipcRenderer.invoke('auth:startPairing'),
-    pollPairing: () => ipcRenderer.invoke('auth:pollPairing'),
-    cancelPairing: () => ipcRenderer.invoke('auth:cancelPairing'),
+    login: (username: string, password: string) => ipcRenderer.invoke('auth:login', username, password),
+    register: (input: { username: string; password: string; email?: string; verificationCode?: string }) =>
+      ipcRenderer.invoke('auth:register', input),
+    requestEmailVerification: (email: string) => ipcRenderer.invoke('auth:request-email-verification', email),
     logout: () => ipcRenderer.invoke('auth:logout'),
   },
   project: {

@@ -209,7 +209,8 @@ export async function rustTooltipAt(view: EditorView, pos: number): Promise<Tool
       }
       if (typeof en.removeVersion === 'number' && en.removeVersion >= 0) {
         const name = versionNumberToName(en.removeVersion)
-        versionParts.push(`已移除：${name ?? en.removeVersion}`)
+        // 软弃用（官方推荐新写法、但引擎仍解析旧写法）：只写「已移除」会让人以为文件有错
+        versionParts.push(en.legacyCompat ? `已弃用（旧写法仍可用）：${name ?? en.removeVersion}` : `已移除：${name ?? en.removeVersion}`)
       }
       return {
         pos: line.from + keyStart,

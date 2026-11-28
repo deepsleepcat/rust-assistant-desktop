@@ -1,5 +1,5 @@
 /**
- * 设置 → 社区：服务器连接测试、浏览器设备配对登录、邮箱认证、退出。
+ * 设置 → 社区：服务器连接测试、账号密码登录、邮箱认证、退出。
  * 从 SettingsModal 拆出（M39 巨型函数治理）；认证状态来自工作区 store 的 communityAuth。
  */
 import { useState } from 'react'
@@ -10,17 +10,17 @@ export function CommunitySettingsTab() {
   const settings = useWorkspaceStore((s) => s.settings)
   const communityAuth = useWorkspaceStore((s) => s.communityAuth)
   const loginCommunity = useWorkspaceStore((s) => s.loginCommunity)
-  const checkCommunityPairing = useWorkspaceStore((s) => s.checkCommunityPairing)
-  const cancelCommunityPairing = useWorkspaceStore((s) => s.cancelCommunityPairing)
   const logoutCommunity = useWorkspaceStore((s) => s.logoutCommunity)
   const [communityCheck, setCommunityCheck] = useState<string | null>(null)
   const [communityChecking, setCommunityChecking] = useState(false)
   const communityUser = communityAuth.user
   const signedIn = communityAuth.status === 'signed_in'
   const accountStatus = signedIn ? communityUser?.display_name || communityUser?.username || '已登录'
-    : communityAuth.status === 'loading' ? '正在配对'
+    : communityAuth.status === 'loading' ? '正在登录'
     : communityAuth.status === 'checking' ? '正在检查会话'
     : communityAuth.status === 'error' ? '会话检查失败' : '未登录'
+  const [communityUsername, setCommunityUsername] = useState('')
+  const [communityPassword, setCommunityPassword] = useState('')
   const [communityEmail, setCommunityEmail] = useState('')
   const [communityVerificationCode, setCommunityVerificationCode] = useState('')
   const [communityVerificationBusy, setCommunityVerificationBusy] = useState(false)
@@ -51,7 +51,7 @@ export function CommunitySettingsTab() {
       const user = await createCommunityApi(settings.ai.communityEndpoint).bindEmail(communityEmail.trim(), communityVerificationCode.trim())
       const current = useWorkspaceStore.getState().communityAuth
       if (current.status !== 'signed_in' || current.user?.id !== accountId) return
-      useWorkspaceStore.setState({ communityAuth: { status: 'signed_in', user, error: null, pairing: null } })
+      useWorkspaceStore.setState({ communityAuth: { status: 'signed_in', user, error: null } })
       setCommunityVerificationCode('')
       setCommunityCheck('✓ 邮箱认证完成')
     } catch (err) {
@@ -93,19 +93,34 @@ export function CommunitySettingsTab() {
       </div>
       <div className="setting-row community-auth-row">
         <span className="label">
-          浏览器登录
-          <div className="desc">登录页面将在浏览器中打开，应用不会接收或保存密码。</div>
+          账号密码登录
+          <div className="desc">密码仅用于本次登录，不会保存；会话凭据由系统安全存储加密保管。</div>
         </span>
-        {communityAuth.status !== 'loading' && <button className="btn primary" disabled={communityAuth.status === 'checking'} onClick={() => void loginCommunity()}>
-          {communityAuth.status === 'signed_in' ? '重新登录' : '在浏览器中登录'}
-        </button>}
-        {communityAuth.status === 'loading' && <>
-          {communityAuth.pairing && <>
-            <code>配对码：{communityAuth.pairing.userCode}</code>
-            <button className="btn primary" onClick={() => void checkCommunityPairing()}>手动检查</button>
-          </>}
-          <button className="btn" onClick={() => void cancelCommunityPairing()}>取消配对</button>
-        </>}
+        <input
+          aria-label="云仓库用户名"
+          value={communityUsername}
+          onChange={(e) => setCommunityUsername(e.target.value)}
+          placeholder="用户名"
+          autoComplete="username"
+          maxLength={64}
+          style={{ width: 150 }}
+        />
+        <input
+          aria-label="云仓库密码"
+          type="password"
+          value={communityPassword}
+          onChange={(e) => setCommunityPassword(e.target.value)}
+          placeholder="密码"
+          autoComplete="current-password"
+          style={{ width: 150 }}
+        />
+        <button
+          className="btn primary"
+          disabled={communityAuth.status === 'loading' || communityAuth.status === 'checking' || !communityUsername.trim() || !communityPassword}
+          onClick={() => void loginCommunity(communityUsername, communityPassword)}
+        >
+          {signedIn ? '重新登录 / 切换账号' : communityAuth.status === 'loading' ? '登录中…' : '登录云仓库'}
+        </button>
         {communityAuth.status === 'error' && <span className="setting-error-inline">{communityAuth.error}</span>}
       </div>
       {communityUser && <div className="local-note">当前账号：{communityUser.display_name ?? communityUser.username}，会话已安全保存在本机</div>}

@@ -3,15 +3,16 @@
  * 从 SettingsModal 拆出（M39 巨型函数治理）；背景图预览状态与加载随本组件挂载/卸载。
  */
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useWorkspaceStore } from '../../../stores/workspace'
 import { getBridge } from '../../../services/bridge'
 import { BackgroundImage, DEFAULT_IMAGE_CROP, type ImageCrop } from '../../../components/BackgroundImage'
 import { Modal } from '../../../components/Modal'
 
+/* 三款黑白渐变肉眼几乎无差别，只保留一款「纸张」 */
+const BACKGROUND_PREVIEW_MAX_HEIGHT = 160
 const GRADIENT_PRESETS = [
   { name: '纸张', value: 'linear-gradient(135deg, #ffffff 0%, #f1f1f1 100%)' },
-  { name: '雾灰', value: 'linear-gradient(135deg, #fafafa 0%, #e5e5e5 100%)' },
-  { name: '墨色边缘', value: 'linear-gradient(135deg, #ffffff 0%, #eeeeee 70%, #d8d8d8 100%)' },
 ]
 
 export function BackgroundSettingsTab() {
@@ -20,8 +21,14 @@ export function BackgroundSettingsTab() {
   const bg = settings.background
   const [cropDraft, setCropDraft] = useState<{ path: string; url: string; crop: ImageCrop } | null>(null)
   const [imageError, setImageError] = useState<string | null>(null)
-  const [ratio, setRatio] = useState(() => window.innerWidth / window.innerHeight)
-  useEffect(() => { const resize = () => setRatio(window.innerWidth / window.innerHeight); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
+  const [ratio, setRatio] = useState(() => window.innerWidth / Math.max(1, window.innerHeight))
+  useEffect(() => {
+    const resize = () => {
+      if (window.innerWidth > 0 && window.innerHeight > 0) setRatio(window.innerWidth / window.innerHeight)
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const [image, setImage] = useState<{ path: string; url: string | null }>({ path: '', url: null })
 
   useEffect(() => {
@@ -48,9 +55,12 @@ export function BackgroundSettingsTab() {
     } catch (err) { setImageError(err instanceof Error ? err.message : String(err)) }
   }
 
+  const previewBlur = bg.kind === 'image' || bg.kind === 'gradient' ? bg.blur : 0
   const previewStyle: React.CSSProperties = {
     opacity: bg.opacity / 100,
-    filter: bg.blur > 0 ? `blur(${bg.blur}px)` : undefined,
+    filter: previewBlur > 0 ? `blur(${previewBlur}px)` : undefined,
+    // 延展渐变底色，让模糊时取到相邻颜色，避免预览边缘淡入底框。
+    inset: bg.kind === 'gradient' && previewBlur > 0 ? -3 * previewBlur : undefined,
   }
   if (bg.kind === 'color') previewStyle.backgroundColor = bg.color
   if (bg.kind === 'gradient') previewStyle.backgroundImage = bg.gradient
@@ -58,34 +68,15 @@ export function BackgroundSettingsTab() {
   return (
     <div className="setting-section">
       <div className="setting-title">背景</div>
-      {/* 「无」背景时不渲染预览——透明块占位只会留一段无意义空白。
-          预览保持与窗口一致的完整宽高比（压扁高度会让 crop 定位裁掉画面），
-          高度上限通过收窄宽度实现：宽 ≤ 240×比例，居中放置。 */}
-      {bg.kind !== 'none' && (
-        <div
-          className="bg-preview"
-          style={{
-            ...previewStyle,
-            position: 'relative',
-            aspectRatio: ratio,
-            width: `min(100%, ${Math.round(240 * ratio)}px)`,
-            margin: '0 auto',
-            overflow: 'hidden',
-            border: '1px solid var(--divider)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-        >{bg.kind === 'image' && imageUrl && <BackgroundImage src={imageUrl} crop={bg.imageCrop} />}</div>
-      )}
       {imageError && <p className="community-warning" role="alert">{imageError}</p>}
-      {cropDraft && <Modal wide title="调整背景图片取景" onClose={() => setCropDraft(null)} footer={<><button className="btn" onClick={() => setCropDraft(null)}>取消</button><button className="btn primary" onClick={() => { updateSettings({ background: { ...bg, kind: 'image', imagePath: cropDraft.path, imageCrop: cropDraft.crop } }); setCropDraft(null) }}>使用此取景</button></>}>
+      {cropDraft && createPortal(<Modal wide title="调整背景图片取景" onClose={() => setCropDraft(null)} footer={<><button className="btn" onClick={() => setCropDraft(null)}>取消</button><button className="btn primary" onClick={() => { updateSettings({ background: { ...bg, kind: 'image', imagePath: cropDraft.path, imageCrop: cropDraft.crop } }); setCropDraft(null) }}>使用此取景</button></>}>
         <p className="local-note">拖动图片调整位置，缩放改变取景范围。原图片保持不变。</p>
         <div style={{ position: 'relative', width: '100%', aspectRatio: ratio, overflow: 'hidden', background: 'var(--surface-1)' }}><BackgroundImage src={cropDraft.url} crop={cropDraft.crop} onCrop={(crop) => setCropDraft((current) => current ? { ...current, crop } : null)} /></div>
         <label className="setting-row">缩放<input aria-label="图片缩放" type="range" min={1} max={4} step={0.01} value={cropDraft.crop.zoom} onChange={(event) => setCropDraft({ ...cropDraft, crop: { ...cropDraft.crop, zoom: Number(event.target.value) } })} /><span>{Math.round(cropDraft.crop.zoom * 100)}%</span></label>
         <label className="setting-row">水平位置<input aria-label="图片水平位置" type="range" min={0} max={100} value={cropDraft.crop.x} onChange={(event) => setCropDraft({ ...cropDraft, crop: { ...cropDraft.crop, x: Number(event.target.value) } })} /></label>
         <label className="setting-row">垂直位置<input aria-label="图片垂直位置" type="range" min={0} max={100} value={cropDraft.crop.y} onChange={(event) => setCropDraft({ ...cropDraft, crop: { ...cropDraft.crop, y: Number(event.target.value) } })} /></label>
         <button className="btn" onClick={() => setCropDraft({ ...cropDraft, crop: { ...DEFAULT_IMAGE_CROP } })}>重置取景</button>
-      </Modal>}
+      </Modal>, document.body)}
       <div className="setting-row">
         <span className="label">
           背景类型
@@ -107,6 +98,13 @@ export function BackgroundSettingsTab() {
         </div>
       </div>
 
+      {bg.kind !== 'none' && (
+        <div className="bg-preview" style={{ aspectRatio: ratio, width: `min(100%, ${BACKGROUND_PREVIEW_MAX_HEIGHT * ratio}px)` }}>
+          <div className="bg-preview-content" style={previewStyle}>
+            {bg.kind === 'image' && imageUrl && <BackgroundImage src={imageUrl} crop={bg.imageCrop} />}
+          </div>
+        </div>
+      )}
       {bg.kind === 'color' && (
         <div className="setting-row">
           <span className="label">颜色</span>

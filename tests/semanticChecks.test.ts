@@ -598,6 +598,24 @@ describe('checkVersionCompatibility（M11）', () => {
     const issues = runSemanticChecks(`[core]\nplainField: x\n`, { ctx: versionCtx, ruleIds: new Set(['checkVersionCompatibility']) })
     expect(issues).toEqual([])
   })
+
+  it('软弃用字段（legacyCompat）→ info 提示，且明说旧写法仍可用（不是"必须改"）', () => {
+    const legacyCtx: SemanticCheckContext = {
+      ...versionCtx,
+      findCode: (k) =>
+        k === 'canBuild_1_pos'
+          ? { type: 'float', addVersion: 1, removeVersion: 4, legacyCompat: true }
+          : undefined,
+    }
+    const issues = runSemanticChecks(`[core]\ncanBuild_1_pos: 0.1\n`, { ctx: legacyCtx, ruleIds: new Set(['checkVersionCompatibility']) })
+    expect(issues).toHaveLength(1)
+    expect(issues[0].severity).toBe('info')
+    // 不能说成"已被移除"：引擎仍解析旧写法（_decompiled ag.java:1752 双分支）
+    expect(issues[0].message).toContain('仍可用')
+    expect(issues[0].message).not.toContain('已被移除')
+    // 建议里要给出具体新写法
+    expect(issues[0].suggestion).toContain('[canBuild_1]')
+  })
 })
 
 describe('M28 真实模组对齐回归', () => {

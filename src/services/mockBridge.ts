@@ -656,5 +656,19 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
         return () => mockAiListeners.delete(callback)
       },
     },
+    // 浏览器预览：无主进程 safeStorage，登录/注册表单可见但都只给出明确错误
+    auth: {
+      status: async () => ({ state: 'signed-out' as const }),
+      login: async () => {
+        throw new Error('云仓库登录仅支持桌面端')
+      },
+      register: async () => {
+        throw new Error('云仓库注册仅支持桌面端')
+      },
+      requestEmailVerification: async () => {
+        throw new Error('云仓库注册仅支持桌面端')
+      },
+      logout: async () => ({ state: 'signed-out' as const }),
+    },
   }
 }

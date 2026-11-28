@@ -51,26 +51,9 @@ export function createWorkspaceStore(bridge: BridgeApi) {
   let persistTimer: ReturnType<typeof setTimeout> | null = null
   // L1：init 幂等（StrictMode 双挂载/重复调用只执行一次，避免重复订阅更新事件）
   let initPromise: Promise<void> | null = null
-  let pairingCheckInFlight = false
-  let pairingTimer: ReturnType<typeof setTimeout> | null = null
   let authGeneration = 0
 
   return create<WorkspaceStore>()((set, get) => {
-    function clearPairingTimer(): void {
-      if (pairingTimer) clearTimeout(pairingTimer)
-      pairingTimer = null
-    }
-
-    function schedulePairingCheck(generation: number, delayMs: number, expiresAt: number): void {
-      clearPairingTimer()
-      const remainingMs = expiresAt - Date.now()
-      if (generation !== authGeneration || remainingMs <= 0) return
-      pairingTimer = setTimeout(() => {
-        pairingTimer = null
-        if (generation === authGeneration) void get().checkCommunityPairing()
-      }, Math.min(Math.max(delayMs, 250), remainingMs))
-    }
-
     function persist(): void {
       const s = get()
       if (persistTimer) clearTimeout(persistTimer)
@@ -176,7 +159,7 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       activeSurface: 'editor',
       cloudBagSlug: null,
       cloudBagSection: 'files',
-      communityAuth: { status: 'checking', user: null, error: null, pairing: null },
+      communityAuth: { status: 'checking', user: null, error: null },
       codeTableOpen: false,
       versionDiffOpen: false,
       relationGraphOpen: false,
@@ -217,97 +200,76 @@ export function createWorkspaceStore(bridge: BridgeApi) {
         const generation = ++authGeneration
         const bridgeAuth = bridge.auth
         if (!bridgeAuth) {
-          set({ communityAuth: { status: 'signed_out', user: null, error: null, pairing: null } })
+          set({ communityAuth: { status: 'signed_out', user: null, error: null } })
           return
         }
         const previousUser = get().communityAuth.user
-        set({ communityAuth: { status: 'checking', user: previousUser, error: null, pairing: null } })
+        set({ communityAuth: { status: 'checking', user: previousUser, error: null } })
         try {
           const status = await bridgeAuth.status()
           if (generation !== authGeneration) return
           const mappedUser = mapBridgeUser(status.user)
           const nextStatus = mapBridgeAuthState(status.state)
-          set({ communityAuth: { status: nextStatus, user: mappedUser ?? (nextStatus === 'signed_in' ? previousUser : null), error: null, pairing: null } })
+          set({ communityAuth: { status: nextStatus, user: mappedUser ?? (nextStatus === 'signed_in' ? previousUser : null), error: null } })
         } catch (error) {
           if (generation !== authGeneration) return
-          set({ communityAuth: { status: previousUser ? 'signed_in' : 'error', user: previousUser, error: previousUser ? null : (error instanceof Error ? error.message : String(error)), pairing: null } })
+          set({ communityAuth: { status: previousUser ? 'signed_in' : 'error', user: previousUser, error: previousUser ? null : (error instanceof Error ? error.message : String(error)) } })
         }
       },
-      async loginCommunity() {
-        if (get().communityAuth.status === 'loading') return
+      async loginCommunity(username: string, password: string) {
+        const current = get().communityAuth
+        if (current.status === 'loading' || current.status === 'checking') return
         const generation = ++authGeneration
-        set({ communityAuth: { status: 'loading', user: get().communityAuth.user, error: null, pairing: null } })
+        set({ communityAuth: { status: 'loading', user: current.user, error: null } })
         try {
           const bridgeAuth = bridge.auth
           if (!bridgeAuth) throw new Error('云仓库登录仅支持桌面端')
-          const pairing = await bridgeAuth.startPairing()
+          const status = await bridgeAuth.login(username.trim(), password)
           if (generation !== authGeneration) return
-          set({ communityAuth: { status: 'loading', user: null, error: null, pairing: { userCode: pairing.userCode, expiresAt: pairing.expiresAt } } })
-          schedulePairingCheck(generation, pairing.pollAfterMs, pairing.expiresAt)
+          set({ communityAuth: { status: mapBridgeAuthState(status.state), user: mapBridgeUser(status.user), error: null } })
         } catch (error) {
           if (generation !== authGeneration) return
-          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error), pairing: null } })
+          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error) } })
         }
       },
-      async checkCommunityPairing() {
-        if (pairingCheckInFlight || get().communityAuth.status !== 'loading') return
-        clearPairingTimer()
-        const generation = authGeneration
-        pairingCheckInFlight = true
+      async registerCommunity(input: { username: string; password: string; email?: string; verificationCode?: string }) {
+        const current = get().communityAuth
+        if (current.status === 'loading' || current.status === 'checking') return
+        const generation = ++authGeneration
+        set({ communityAuth: { status: 'loading', user: current.user, error: null } })
         try {
           const bridgeAuth = bridge.auth
-          if (!bridgeAuth) throw new Error('云仓库登录仅支持桌面端')
-          const status = await bridgeAuth.pollPairing()
-          if (generation !== authGeneration || get().communityAuth.status !== 'loading') return
-          if (status.state === 'signed-in') {
-            clearPairingTimer()
-            set({ communityAuth: { status: 'signed_in', user: mapBridgeUser(status.user), error: null, pairing: null } })
-            return
-          }
-          if (status.state === 'signed-out') {
-            clearPairingTimer()
-            set({ communityAuth: { status: 'error', user: null, error: '配对已结束或已过期，请重新开始', pairing: null } })
-            return
-          }
-          const activePairing = get().communityAuth.pairing
-          if (activePairing) schedulePairingCheck(generation, status.pollAfterMs ?? 3_000, activePairing.expiresAt)
+          if (!bridgeAuth) throw new Error('云仓库注册仅支持桌面端')
+          const status = await bridgeAuth.register(input)
+          if (generation !== authGeneration) return
+          set({ communityAuth: { status: mapBridgeAuthState(status.state), user: mapBridgeUser(status.user), error: null } })
         } catch (error) {
           if (generation !== authGeneration) return
-          clearPairingTimer()
-          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error), pairing: null } })
-        } finally {
-          pairingCheckInFlight = false
+          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error) } })
         }
       },
-      async cancelCommunityPairing() {
-        const generation = ++authGeneration
-        clearPairingTimer()
-        try { await bridge.auth?.cancelPairing() } finally {
-          if (generation === authGeneration) set({ communityAuth: { status: 'signed_out', user: null, error: null, pairing: null } })
-        }
+      async requestCommunityEmailVerification(email: string) {
+        const bridgeAuth = bridge.auth
+        if (!bridgeAuth) throw new Error('云仓库注册仅支持桌面端')
+        await bridgeAuth.requestEmailVerification(email)
       },
       async logoutCommunity() {
         const generation = ++authGeneration
-        clearPairingTimer()
         if (bridge.auth) {
           try { await bridge.auth.logout() } catch { /* 本地仍清除会话 */ }
         }
-        if (generation === authGeneration) set({ communityAuth: { status: 'signed_out', user: null, error: null, pairing: null } })
+        if (generation === authGeneration) set({ communityAuth: { status: 'signed_out', user: null, error: null } })
       },
       /** 离线使用（v0.3.7 用户需求）：服务器不可达/暂不想登录也能进本地编辑器。 */
       enterOfflineMode() {
-        authGeneration += 1 // 使在途的会话/配对检查失效
-        clearPairingTimer()
-        // 配对进行中也一并取消（后台尽力撤销，不阻塞进入编辑器）
-        void bridge.auth?.cancelPairing().catch(() => undefined)
+        authGeneration += 1 // 使在途的会话检查失效
         // 保留已有 user 仅作本地显示；离线状态下社区写操作仍需服务端登录
-        set({ communityAuth: { status: 'offline', user: get().communityAuth.user, error: null, pairing: null } })
+        set({ communityAuth: { status: 'offline', user: get().communityAuth.user, error: null } })
       },
       /** 离线模式中从社区面板回到登录页 */
       openLoginScreen() {
         const generation = ++authGeneration
-        clearPairingTimer()
-        if (generation === authGeneration) set({ communityAuth: { status: 'signed_out', user: null, error: null, pairing: null } })
+        if (generation === authGeneration) set({ communityAuth: { status: 'signed_out', user: null, error: null } })
       },
       ...createConversationSlice({ persist })(set, get),
       ...createAiSlice({ bridge, persist })(set, get),

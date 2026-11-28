@@ -148,6 +148,22 @@
 /* 顶行（28px）内的小按钮：压缩 .btn 默认 32px 高度避免溢出 */
 .editor-head-row.top .btn { height: 24px; padding: 0 10px; font-size: 12px; }
 
+/* ── 鼠标指针可辨识度引导（新版本首次进入代码区，一次性横幅） ────────── */
+.editor-pointer-hint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--info-bg);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.editor-pointer-hint .editor-pointer-hint-icon { flex: none; }
+.editor-pointer-hint .editor-pointer-hint-text { flex: 1; min-width: 0; line-height: 1.5; }
+.editor-pointer-hint .btn { flex: none; height: 26px; padding: 0 10px; font-size: 12px; }
+
 /* ── 溢出工具栏（Toolbar/OverflowToolbar） ───────────── */
 .toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; }
 /* 编辑器操作行里 OverflowToolbar 独占整行：始终占满行宽，容器变宽时 ResizeObserver

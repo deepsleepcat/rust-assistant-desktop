@@ -58,7 +58,7 @@ function signedIn(state: string): boolean {
 export function DashboardPanel() {
   const communityAuth = useWorkspaceStore((s) => s.communityAuth)
   const settings = useWorkspaceStore((s) => s.settings)
-  const loginCommunity = useWorkspaceStore((s) => s.loginCommunity)
+  const openSettings = useWorkspaceStore((s) => s.openSettings)
   const notify = useWorkspaceStore((s) => s.notify)
 
   const accountId = communityAuth.user?.id ?? null
@@ -250,7 +250,7 @@ export function DashboardPanel() {
           icon="cloud"
           title="离线模式下不可用"
           description="仪表盘需要云仓库服务器提供真实余额与用量数据。离线状态不会展示占位数据。"
-          action={<button className="btn primary" onClick={() => void loginCommunity()}>登录云仓库</button>}
+          action={<button className="btn primary" onClick={() => openSettings('community')}>去账号设置登录</button>}
         />
       </section>
     )
@@ -265,7 +265,7 @@ export function DashboardPanel() {
           icon="cloud"
           title="尚未登录云仓库账号"
           description="登录后查看真实账户余额、准确 Token 用量与调用日志。"
-          action={<button className="btn primary" onClick={() => void loginCommunity()}>在浏览器中登录</button>}
+          action={<button className="btn primary" onClick={() => openSettings('community')}>打开账号设置</button>}
         />
       </section>
     )

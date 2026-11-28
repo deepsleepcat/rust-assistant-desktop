@@ -13,7 +13,10 @@ body {
   background: var(--canvas);
   font: 13px/1.5 var(--font-ui);
 }
-::selection { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+/* 选中文字：不透明底色（--cm-selection，随浅/深主题）+ 强制文字色。
+   半透明选区在背景图模式下会被亮色背景渗成浅蓝底，配浅灰字几乎不可读；
+   编辑区内部由 CodeMirror 自绘选区（drawSelection 会把原生 ::selection 置透明），互不打架 */
+::selection { background: var(--cm-selection); color: var(--text-primary); }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border: 2px solid transparent; border-radius: 6px; corner-shape: squircle; background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -136,6 +139,61 @@ body.ra-compact .community-account-btn span { display: none; }
 .project-item:hover .row-actions, .tree-row:hover .row-actions, .conv-item:hover .row-actions, .favorite-item:hover .row-actions,
 .project-item:focus-within .row-actions, .tree-row:focus-within .row-actions, .conv-item:focus-within .row-actions, .favorite-item:focus-within .row-actions,
 .project-item:focus .row-actions, .tree-row:focus .row-actions, .conv-item:focus .row-actions, .favorite-item:focus .row-actions { visibility: visible; }
+
+/* M44：操作条浮层不再压住名字。
+   M30 让它绝对定位、不占行宽，代价是悬停时直接盖在文件名上——左栏拖窄到 180px 时
+   4~5 个按钮（约 114~140px）会把整行名字盖满。这里在悬停/聚焦时按操作条实际宽度
+   给行预留右内边距，名称改为提前显示省略号。
+   宽度 = 按钮数 × 26 + 间距 1×(n−1) + 边框 2 + 距右 4。 */
+.tree-row:has(> .row-actions) { --row-actions-w: 114px; }                 /* 文件行 4 个按钮 */
+.tree-row[aria-expanded]:has(> .row-actions) { --row-actions-w: 140px; }  /* 目录行 5 个按钮 */
+.project-item:has(> .row-actions), .favorite-item:has(> .row-actions) { --row-actions-w: 32px; }
+.tree-row:hover:has(> .row-actions),
+.tree-row:focus:has(> .row-actions),
+.tree-row:focus-within:has(> .row-actions),
+.project-item:hover:has(> .row-actions), .project-item:focus-within:has(> .row-actions),
+.favorite-item:hover:has(> .row-actions), .favorite-item:focus-within:has(> .row-actions) {
+  padding-right: var(--row-actions-w);
+}
+
+/* 窄栏（宽度见 utils/layout.ts NARROW_LEFT_WIDTH）：操作条只留重命名与删除，
+   收藏 / 复制路径 / 新建文件 / 新建文件夹 收进「⋯」菜单——否则窄栏里操作条
+   会占满整行，名字一个字都露不出来。 */
+.row-actions .row-more { display: none; }
+.wb-left[data-narrow] .row-actions [data-low-prio] { display: none; }
+.wb-left[data-narrow] .row-actions .row-more { display: inline-flex; }
+.wb-left[data-narrow] .tree-row:has(> .row-actions) { --row-actions-w: 88px; }  /* 重命名 + 删除 + ⋯ */
+
+/* 「⋯」菜单：portal 到 body + fixed 定位，避免被侧栏滚动容器（overflow-y:auto）裁掉 */
+.row-menu-mask { position: fixed; inset: 0; z-index: 119; }
+.row-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 152px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface-0);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .22);
+}
+.row-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 12.5px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.row-menu-item:hover { background: var(--accent-soft); color: var(--text-primary); }
 .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px; text-align: center; color: var(--text-muted); font-size: 12px; }
 .empty-state .emoji { display: none; }
 .empty-state::before { content: none; }
@@ -287,7 +345,29 @@ body.ra-compact .community-account-btn span { display: none; }
 }
 @media (max-width: 680px) { .community-auth-row input { max-width: none; } }
 .seg-group button.active { background: var(--surface-0); color: var(--accent); box-shadow: var(--shadow-sm); font-weight: 600; }
-.bg-preview { border-color: var(--divider) !important; }
+.bg-preview {
+  position: relative;
+  overflow: clip;
+  margin: var(--sp-2) auto var(--sp-3);
+  border-radius: var(--radius-lg);
+  corner-shape: squircle;
+  background: var(--surface-1);
+}
+.bg-preview-content {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.bg-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: .5px solid var(--divider);
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+}
 
 /* M29：布局响应式已由 WorkbenchLayout（容器宽度检测）接管——不再用 !important 覆盖
    用户保存的栏宽，也不再直接隐藏 AI 面板（compact 模式走抽屉）。只保留标题栏收缩。 */

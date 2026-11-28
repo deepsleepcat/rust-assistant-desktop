@@ -12,7 +12,7 @@ import type { FileSort, TreeNode } from '../../types/domain'
 import { useWorkspaceStore } from '../../stores/workspace'
 import { pathStartsWith } from '../../stores/slices/projectSlice'
 import { FileTypeIcon, FolderIcon, IconChevronRight } from '../../components/icons'
-import { AppIcon } from '../../components/AppIcon'
+import { AppIcon, type AppIconName } from '../../components/AppIcon'
 import { BilingualLabel } from '../../components/BilingualLabel'
 import { PromptModal } from '../../components/Modal'
 import { PanelState } from '../../components/PanelState'
@@ -286,6 +286,56 @@ function IconFolderOpen2({ size }: { size?: number }) {
   return <AppIcon name="folder" size={size ?? 13} />
 }
 
+/**
+ * 窄栏「⋯」菜单（M44）：左栏收窄后行操作条只留重命名与删除，
+ * 收藏 / 复制路径 / 新建文件 / 新建文件夹 收进这里，避免窄栏时功能不可达。
+ * 用 portal 渲染到 body：侧栏是滚动容器（overflow-y:auto），行内绝对定位会被裁掉。
+ */
+function RowMoreMenu({
+  at,
+  items,
+  onClose,
+}: {
+  at: { left: number; top: number }
+  items: { key: string; label: string; icon: AppIconName; onSelect: () => void }[]
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // capture 阶段拦下：同一次 Escape 不再向下传给已打开的其它弹层
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  return createPortal(
+    <>
+      <div className="row-menu-mask" onClick={onClose} />
+      <div className="row-menu" role="menu" style={{ left: at.left, top: at.top }}>
+        {items.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="menuitem"
+            className="row-menu-item"
+            onClick={() => {
+              onClose()
+              item.onSelect()
+            }}
+          >
+            <AppIcon name={item.icon} size={12} />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
+    </>,
+    document.body,
+  )
+}
+
 function TreeRow({
   node,
   depth,
@@ -304,6 +354,8 @@ function TreeRow({
   const openTabs = useWorkspaceStore((s) => s.openTabs)
   const isBookmarked = useWorkspaceStore((s) => s.bookmarks.some((b) => b.path === node.path && b.projectId === s.activeProjectId))
   const fileSort = useWorkspaceStore((s) => s.settings.fileSort)
+  // 窄栏「⋯」菜单的锚点坐标（仅窄栏下按钮可见，宽栏不会打开）
+  const [moreMenu, setMoreMenu] = useState<{ left: number; top: number } | null>(null)
 
   const indent = depth * 14
 
@@ -347,6 +399,8 @@ function TreeRow({
     <button
       className={`icon-btn${isBookmarked ? ' bookmarked' : ''}`}
       title={isBookmarked ? '取消收藏' : '收藏（快速跳转）'}
+      // 窄栏时收进「⋯」菜单（见 RowMoreMenu），宽栏照常常驻
+      data-low-prio=""
       onClick={(e) => {
         e.stopPropagation()
         useWorkspaceStore.getState().toggleBookmark(node.path, node.isDirectory)
@@ -354,6 +408,36 @@ function TreeRow({
     >
       <AppIcon name="star" size={12} />
     </button>
+  )
+
+  /** 窄栏「⋯」按钮：宽栏由 CSS 隐藏（.row-more 默认 display:none），只有窄栏才可见可点 */
+  const openMoreMenu = (button: HTMLButtonElement) => {
+    const rect = button.getBoundingClientRect()
+    const menuWidth = 152
+    setMoreMenu({
+      // 右对齐到按钮并夹在视口内：窄栏下按钮靠左，直接右对齐可能溢出窗口右边
+      left: Math.min(Math.max(8, rect.right - menuWidth), window.innerWidth - menuWidth - 8),
+      top: Math.min(rect.bottom + 4, window.innerHeight - 148),
+    })
+  }
+  const moreBtn = (items: { key: string; label: string; icon: AppIconName; onSelect: () => void }[]) => (
+    <>
+      <button
+        type="button"
+        className="icon-btn row-more"
+        title="更多操作"
+        aria-haspopup="menu"
+        aria-expanded={moreMenu !== null}
+        onClick={(e) => {
+          e.stopPropagation()
+          openMoreMenu(e.currentTarget)
+        }}
+      >
+        ⋯
+      </button>
+      {/* 菜单走 portal 渲染到 body，不参与行内 flex 布局 */}
+      {moreMenu && <RowMoreMenu at={moreMenu} items={items} onClose={() => setMoreMenu(null)} />}
+    </>
   )
 
   if (node.isDirectory) {
@@ -398,6 +482,7 @@ function TreeRow({
             <button
               className="icon-btn"
               title="新建文件"
+              data-low-prio=""
               onClick={(e) => {
                 e.stopPropagation()
                 onNewIn({ kind: 'file', parent: node.path })
@@ -408,6 +493,7 @@ function TreeRow({
             <button
               className="icon-btn"
               title="新建文件夹"
+              data-low-prio=""
               onClick={(e) => {
                 e.stopPropagation()
                 onNewIn({ kind: 'folder', parent: node.path })
@@ -425,6 +511,16 @@ function TreeRow({
             >
               <AppIcon name="delete" size={12} />
             </button>
+            {moreBtn([
+              {
+                key: 'bookmark',
+                label: isBookmarked ? '取消收藏' : '收藏（快速跳转）',
+                icon: 'star',
+                onSelect: () => useWorkspaceStore.getState().toggleBookmark(node.path, true),
+              },
+              { key: 'new-file', label: '新建文件', icon: 'file-plus', onSelect: () => onNewIn({ kind: 'file', parent: node.path }) },
+              { key: 'new-folder', label: '新建文件夹', icon: 'folder-plus', onSelect: () => onNewIn({ kind: 'folder', parent: node.path }) },
+            ])}
           </span>
         </div>
         {expanded &&
@@ -474,7 +570,7 @@ function TreeRow({
       <span className="tree-name">{node.name}</span>
       <span className="row-actions">
         {bookmarkBtn}
-        <button className="icon-btn" title="复制路径（ROOT: 格式）" onClick={() => void copyRelPath()}>
+        <button className="icon-btn" title="复制路径（ROOT: 格式）" data-low-prio="" onClick={() => void copyRelPath()}>
           <AppIcon name="copy" size={12} />
         </button>
         <button className="icon-btn" title="重命名" onClick={() => onRename(node)}>
@@ -487,6 +583,15 @@ function TreeRow({
         >
           <AppIcon name="delete" size={12} />
         </button>
+        {moreBtn([
+          {
+            key: 'bookmark',
+            label: isBookmarked ? '取消收藏' : '收藏（快速跳转）',
+            icon: 'star',
+            onSelect: () => useWorkspaceStore.getState().toggleBookmark(node.path, false),
+          },
+          { key: 'copy', label: '复制路径（ROOT: 格式）', icon: 'copy', onSelect: () => void copyRelPath() },
+        ])}
       </span>
     </div>
   )

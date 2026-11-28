@@ -54,8 +54,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   background: {
     kind: 'none',
     color: '#e8f0fe',
-    gradient:
-      'linear-gradient(135deg, #e8f0fe 0%, #fce8e6 33%, #fef7e0 66%, #e6f4ea 100%)',
+    // 与背景设置里唯一的渐变预设「纸张」一致（旧默认是 Google 四色渐变，已废弃）
+    gradient: 'linear-gradient(135deg, #ffffff 0%, #f1f1f1 100%)',
     imagePath: null,
     imageCrop: { x: 50, y: 50, zoom: 1 },
     opacity: 55,
@@ -85,6 +85,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   /** M18：知识包数据源（默认未配置——官方数据仓库就绪后在此填写；可加镜像） */
   knowledgeSourceUrl: '',
   knowledgeSources: [],
+  /** 鼠标指针引导：'' = 从未提示（新版本第一次进入代码区时提示一次） */
+  pointerHintVersion: '',
   ai: {
     provider: 'deepseek',
     // Key 本体存主进程 safeStorage；旧配置里的 deepseekApiKey 字段在清洗时被丢弃
@@ -154,8 +156,16 @@ export function sanitizeSettings(input: unknown): AppSettings {
         ? raw.knowledgeSourceUrl.trim().slice(0, 500)
         : DEFAULT_SETTINGS.knowledgeSourceUrl,
     knowledgeSources: sanitizeSources(raw.knowledgeSources),
+    pointerHintVersion: sanitizeVersionTag(raw.pointerHintVersion),
     ai: sanitizeAi(raw.ai),
   }
+}
+
+/** 版本号标记清洗：只接受短字符串（超长/非字符串回退 ''，避免脏值让引导永远不再出现） */
+function sanitizeVersionTag(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  const value = raw.trim()
+  return value.length > 0 && value.length <= 32 ? value : ''
 }
 
 function sanitizeEditorColors(raw: unknown): EditorColors {

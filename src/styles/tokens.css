@@ -53,12 +53,14 @@
 
   /* 背景图模式（.has-backdrop）：全应用唯一的轻薄底色层。
      内部 var(--surface-*) 在使用处按浅/深主题解析，一套定义同时适配两种主题；
-     相邻层级之间只靠 2%-6% 的透明度差区分，不再叠边框 */
-  --veil-chrome: color-mix(in srgb, var(--surface-1) 78%, transparent);  /* 标题栏/状态栏/tab条/工具头 */
-  --veil-side: color-mix(in srgb, var(--surface-1) 64%, transparent);    /* 侧栏/对话列表/大纲 */
-  --veil-panel: color-mix(in srgb, var(--surface-0) 58%, transparent);   /* 主内容面板 */
-  --veil-editor: color-mix(in srgb, var(--editor) 86%, transparent);     /* 编辑区：更实，保证代码可读 */
-  --veil-float: color-mix(in srgb, var(--surface-1) 88%, transparent);   /* 抽屉/浮层 */
+     相邻层级之间只靠 2%-6% 的透明度差区分，不再叠边框。
+     遮罩统一压高（84%-92%）：背景图只从每个区域透出 8%-16%，各区域透出的
+     比例彼此接近，避免同一张亮色背景把侧栏染白而编辑区仍是纯黑的色差 */
+  --veil-chrome: color-mix(in srgb, var(--surface-1) 88%, transparent);  /* 标题栏/状态栏/tab条/工具头 */
+  --veil-side: color-mix(in srgb, var(--surface-1) 84%, transparent);    /* 侧栏/对话列表/大纲 */
+  --veil-panel: color-mix(in srgb, var(--surface-0) 80%, transparent);   /* 主内容面板 */
+  --veil-editor: color-mix(in srgb, var(--editor) 90%, transparent);     /* 编辑区：最实，保证代码可读 */
+  --veil-float: color-mix(in srgb, var(--surface-1) 92%, transparent);   /* 抽屉/浮层 */
 }
 
 /* 连续曲率（squircle）：全局把 border-radius 的圆弧从「圆弧」换成「超椭圆连续曲率」。
@@ -120,7 +122,9 @@ html[data-theme="light"] {
   --cm-key: #333333;
   --cm-anim: #7a3e00;
   --cm-graphic: #3d5a80;
-  --cm-selection: color-mix(in srgb, var(--accent) 18%, transparent);
+  /* 选区必须不透明：半透明选区叠在半透明面板上时，亮背景图会从选区里渗出来，
+     浅蓝底 + 浅色文字直接糊掉；不透明底色保证任意背景下的对比度 */
+  --cm-selection: color-mix(in srgb, var(--accent) 20%, var(--editor));
   --cm-active-line: rgba(0, 0, 0, .04);
 
   /* 旧变量兼容：组件逐步迁移时不出现透明断层 */
@@ -181,7 +185,9 @@ html[data-theme="dark"] {
   --cm-key: #c6c9ce;
   --cm-anim: #fdd663;
   --cm-graphic: #8ab4f8;
-  --cm-selection: color-mix(in srgb, var(--accent) 24%, transparent);
+  /* 选区必须不透明（同浅色主题注释）：35% 点缀蓝混入编辑器底色，
+     得到深钢蓝实底，浅色文字在其上对比度 ≈5.5:1，选中有无背景图都清晰 */
+  --cm-selection: color-mix(in srgb, var(--accent) 35%, var(--editor));
   --cm-active-line: rgba(255, 255, 255, .05);
   --bg-app: var(--canvas);
   --bg-panel: var(--surface-0);

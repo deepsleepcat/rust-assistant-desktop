@@ -13,6 +13,7 @@ import { installEscapeDispatcher } from './utils/modalStack'
 import { useAppShortcuts } from './utils/useAppShortcuts'
 import { WorkbenchLayout } from './components/WorkbenchLayout'
 import { DesktopShell } from './components/desktop/DesktopShell'
+import { layoutMode, type LayoutMode } from './utils/layout'
 import { SurfaceAuthGate } from './components/desktop/SurfaceAuthGate'
 import { DashboardSurface, CloudBagSurface } from './components/desktop/surfaceModules'
 import { SurfaceDeck } from './components/desktop/SurfaceDeck'
@@ -85,18 +86,23 @@ export function App() {
   // 代码表停靠在编辑面右栏（与 Git 面板同位），打开时优先显示；离开编辑面后回到 Git
   const codeTableVisible = codeTableOpen && activeSurface === 'editor'
   const desktopPreferences = useDesktopPreferences()
-  // 窄窗口（<900px）工作台切抽屉布局、右栏不渲染：代码表改用居中浮层兜底，避免按钮点了没反应
-  const [narrowWindow, setNarrowWindow] = useState(() => window.innerWidth < 900)
-  useEffect(() => {
-    const onResize = () => setNarrowWindow(window.innerWidth < 900)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
   // 启动画面最短展示时长：本地初始化太快时动画只播一瞬就切走（表现为「启动动画没了」）。
   // ready 置位后补足到 600ms 再进主界面；initError 重试成功时不额外等待（已挂载超过时限）。
   const bootedAt = useRef(0)
   const [bootDone, setBootDone] = useState(false)
+  const mainSlotRef = useRef<HTMLDivElement>(null)
+  const [workbenchMode, setWorkbenchMode] = useState<LayoutMode>('medium')
+  const compactWorkbench = workbenchMode === 'compact'
+
+  useEffect(() => {
+    const slot = mainSlotRef.current
+    if (!ready || !bootDone || !slot) return
+    // 以留边前的同一个区域决定工作台模式与代码表的停靠方式。
+    const observer = new ResizeObserver(([entry]) => setWorkbenchMode(layoutMode(entry.contentRect.width)))
+    observer.observe(slot)
+    return () => observer.disconnect()
+  }, [ready, bootDone])
+
   useEffect(() => {
     if (bootedAt.current === 0) bootedAt.current = Date.now()
     if (!ready) return
@@ -208,17 +214,18 @@ export function App() {
       <CloudBagAutoSyncService />
       {settings.cursorEffect && <CursorEffect intensity={settings.cursorEffectIntensity} color={settings.cursorEffectColor} />}
 
-      <DesktopShell>
+      <DesktopShell mainRef={mainSlotRef}>
         <TitleBar />
         <main className="app-body" id="main-content">
           <SurfaceDeck pages={{
             editor: (
               <WorkbenchLayout
+                mode={workbenchMode}
                 left={<LeftColumn />}
                 editor={<EditorArea />}
                 // 右侧面板：Git / 代码表用页签承载（任一开启且非窄窗口时占位，key 跟随项目重置）
                 right={
-                  !narrowWindow && (gitPanelProject !== null || codeTableVisible) ? (
+                  !compactWorkbench && (gitPanelProject !== null || codeTableVisible) ? (
                     <RightDock
                       key={gitPanelProject?.id ?? 'no-project'}
                       gitOpen={gitPanelProject !== null}
@@ -247,7 +254,7 @@ export function App() {
 
       <CommandPalette />
       <ModToolModals />
-      {codeTableVisible && narrowWindow && (
+      {codeTableVisible && compactWorkbench && (
         // 窄窗口回退：右栏不渲染时用居中浮层展示同一份代码表（宽窗口仍停靠右侧）
         <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && useWorkspaceStore.getState().setCodeTableOpen(false)}>
           <div className="modal-card codetable-overlay-card" onClick={(e) => e.stopPropagation()}>

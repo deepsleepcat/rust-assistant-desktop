@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  COMMUNITY_PAIRING_PAGE_PATH,
+  CommunityAuthError,
   TRUSTED_COMMUNITY_ORIGIN,
   createCommunityAuth,
-  validateCommunityPairingUrl,
+  type CommunityAuthService,
 } from '../electron/communityAuth'
 import { COMMUNITY_AUTH_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY, createSecureCredentials, type SafeStorageAdapter } from '../electron/secureCredentials'
 
@@ -28,6 +28,25 @@ function createSafeStorage(options: { available?: boolean; backend?: string } = 
 function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 }
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+/** 取出登录失败的 CommunityAuthError，便于断言 retryable 标志 */
+async function loginError(pending: Promise<unknown>): Promise<CommunityAuthError> {
+  try {
+    await pending
+  } catch (error) {
+    if (error instanceof CommunityAuthError) return error
+    throw error
+  }
+  throw new Error('expected login to fail')
+}
+
+afterEach(() => { vi.unstubAllEnvs() })
 
 describe('secure credentials', () => {
   it('persists only safeStorage ciphertext and decrypts only inside the main-process callback', async () => {
@@ -81,125 +100,169 @@ describe('secure credentials', () => {
   })
 })
 
-describe('community device auth', () => {
-  it('allows only the fixed HTTPS origin and pairing path for browser navigation', () => {
-    expect(validateCommunityPairingUrl(`${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`))
-      .toBe(`${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`)
-    for (const candidate of [
-      `http://xn--gmqtc392bzw0a.xn--6qq986b3xl${COMMUNITY_PAIRING_PAGE_PATH}`,
-      `https://example.com${COMMUNITY_PAIRING_PAGE_PATH}`,
-      `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}`,
-      `${TRUSTED_COMMUNITY_ORIGIN}/api/device/pairing/start`,
-      `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}#token`,
-      `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234&code=EXTRA`,
-      `https://user@xn--gmqtc392bzw0a.xn--6qq986b3xl${COMMUNITY_PAIRING_PAGE_PATH}`,
+describe('community account login', () => {
+  it('exchanges credentials for a session token and keeps both out of the renderer-visible result', async () => {
+    const store = createMemoryStore()
+    const credentials = createSecureCredentials(store, createSafeStorage())
+    const password = 'pw-secret-1'
+    const token = `sk-${'a'.repeat(48)}`
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      expect(url.origin).toBe(TRUSTED_COMMUNITY_ORIGIN)
+      expect(url.pathname).toBe('/api/auth/login')
+      expect(init?.method).toBe('POST')
+      expect(init?.body).toBe(JSON.stringify({ username: 'alice', password }))
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false)
+      return json({ success: true, data: { token, user: { id: 7, username: 'alice', display_name: 'Alice' } } })
+    })
+    const auth = createCommunityAuth({ credentials, fetch: fetcher })
+
+    const result = await auth.login('  alice  ', password)
+    expect(result).toEqual({ state: 'signed-in', user: { id: 7, username: 'alice', displayName: 'Alice' } })
+    expect(result).not.toHaveProperty('token')
+    expect(JSON.stringify(result)).not.toContain(token)
+    expect(JSON.stringify(result)).not.toContain(password)
+    // 持久化只有密文，token/密码明文都不落盘
+    const persisted = String(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY))
+    expect(persisted).not.toBe(token)
+    expect(persisted).not.toContain(token)
+    expect(persisted).not.toContain(password)
+    // 令牌只能经主进程内回调读取
+    await expect(credentials.withCredential((value) => value)).resolves.toBe(token)
+  })
+
+  it('rejects invalid or oversized login inputs before any network request', async () => {
+    const fetcher = vi.fn()
+    const auth = createCommunityAuth({
+      credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()),
+      fetch: fetcher as unknown as typeof fetch,
+    })
+    for (const [username, password, message] of [
+      ['', 'pw', '请输入用户名'],
+      ['   ', 'pw', '请输入用户名'],
+      ['alice', '', '请输入密码'],
+      ['a'.repeat(65), 'pw', '用户名过长'],
+      ['alice', 'p'.repeat(73), '密码过长'],
+    ] as const) {
+      await expect(auth.login(username, password), message).rejects.toThrow(message)
+    }
+    expect(fetcher).not.toHaveBeenCalled()
+
+    // 72 字节上限按字节而非字符计数：24 个三字节汉字恰好放行
+    const boundary = createCommunityAuth({
+      credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()),
+      fetch: async () => json({ success: true, data: { token: `sk-${'c'.repeat(48)}`, user: { id: 3, username: 'bytes-user' } } }),
+    })
+    await expect(boundary.login('bytes-user', '密'.repeat(24))).resolves.toEqual({ state: 'signed-in', user: { id: 3, username: 'bytes-user' } })
+  })
+
+  it('rejects a success response without a community token or a complete user', async () => {
+    for (const data of [
+      { token: 'missing-prefix', user: { id: 5, username: 'bob' } },
+      { token: `sk-${'e'.repeat(48)}` },
     ]) {
-      expect(() => validateCommunityPairingUrl(candidate)).toThrow('不受信任')
+      const store = createMemoryStore()
+      const credentials = createSecureCredentials(store, createSafeStorage())
+      const auth = createCommunityAuth({ credentials, fetch: async () => json({ success: true, data }) })
+      await expect(auth.login('bob', 'pw-secret-2')).rejects.toThrow('无效会话')
+      await expect(credentials.hasCredential()).resolves.toBe(false)
+      expect(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY)).toBeFalsy()
     }
   })
 
-  it('keeps device secret and bearer token in the main process through start and poll', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const openExternal = vi.fn(async () => undefined)
-    const remainingAfterStart = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input))
-      expect(url.origin).toBe(TRUSTED_COMMUNITY_ORIGIN)
-      if (url.pathname === '/api/device/pairing/start') {
-        expect(init?.method).toBe('POST')
-        expect(init?.body).toBe('{"device_name":"rust-assistant-desktop"}')
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'private-pairing-id',
-            device_secret: 'private-device-secret',
-            user_code: 'ABCD-1234',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`,
-            expires_at: 601,
-          },
-        })
-      }
-      expect(url.pathname).toBe('/api/device/pairing/poll')
-      expect(url.searchParams.get('pairing_id')).toBe('private-pairing-id')
-      expect(init?.method).toBe('GET')
-      expect(new Headers(init?.headers).get('X-Device-Secret')).toBe('private-device-secret')
-      expect(new Headers(init?.headers).has('Authorization')).toBe(false)
-      return json({
-        success: true,
-        data: {
-          status: 'claimed',
-          token: `sk-${'a'.repeat(48)}`,
-          user: { id: 7, username: 'alice', display_name: 'Alice' },
-        },
+  it('surfaces the real backend message for rejected logins without marking it retryable', async () => {
+    for (const response of [
+      json({ success: false, message: '用户名或密码错误，或用户已被封禁' }),
+      json({ success: false, message: '管理员关闭了密码登录' }),
+      json({ success: false, message: 'Turnstile token 为空' }, 403),
+    ]) {
+      const auth = createCommunityAuth({
+        credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()),
+        fetch: async () => response.clone(),
       })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal, fetch: remainingAfterStart, now: () => 1_000 })
-
-    const pairing = await auth.startPairing()
-    expect(pairing).toEqual({ state: 'pairing', userCode: 'ABCD-1234', expiresAt: 601_000, pollAfterMs: 3_000 })
-    expect(pairing).not.toHaveProperty('deviceSecret')
-    expect(pairing).not.toHaveProperty('token')
-    expect(openExternal).toHaveBeenCalledWith(`${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`)
-
-    const signedIn = await auth.pollPairing()
-    expect(signedIn).toEqual({ state: 'signed-in', user: { id: 7, username: 'alice', displayName: 'Alice' } })
-    expect(signedIn).not.toHaveProperty('token')
-    expect(String(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY))).not.toContain('desktop-bearer-token')
-    await expect(credentials.withCredential((value) => value)).resolves.toBe(`sk-${'a'.repeat(48)}`)
+      const error = await loginError(auth.login('alice', 'pw-secret-3'))
+      expect(error.message).not.toBe('云仓库登录服务拒绝了该请求')
+      expect(error.retryable).toBe(false)
+    }
   })
 
-  it('ends terminal pairings without treating them as malformed sessions', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'private-pairing-id',
-            device_secret: 'private-device-secret',
-            user_code: 'ABCD-1234',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`,
-            expires_at: 700,
-          },
-        })
-      }
-      return json({ success: true, data: { status: 'denied' } })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
-
-    await auth.startPairing()
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'signed-out' })
+  it('marks rate limits, gateway HTML, timeouts and network failures as retryable', async () => {
+    const cases: Array<{ response?: Response; fetch?: () => Promise<Response>; message?: string }> = [
+      { response: json({ success: false, message: '请求过于频繁，请稍后再试' }, 429), message: '请求过于频繁，请稍后再试' },
+      { response: new Response('<html>rate limited</html>', { status: 429, headers: { 'content-type': 'text/html' } }), message: '云仓库登录服务拒绝了该请求' },
+      { response: json({ success: false, message: 'maintenance' }, 503) },
+      { fetch: () => { throw new DOMException('aborted', 'AbortError') }, message: '云仓库登录服务请求超时' },
+      { fetch: () => { throw new TypeError('fetch failed') }, message: '无法连接云仓库登录服务' },
+    ]
+    for (const testCase of cases) {
+      const auth = createCommunityAuth({
+        credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()),
+        fetch: testCase.fetch ?? (async () => (testCase.response as Response).clone()),
+      })
+      const error = await loginError(auth.login('alice', 'pw-secret-4'))
+      expect(error.retryable, error.message).toBe(true)
+      if (testCase.message) expect(error.message).toBe(testCase.message)
+    }
   })
 
-  it('rejects claimed responses without a community token prefix', async () => {
+  it('replaces the stored session when logging in while already signed in', async () => {
     const store = createMemoryStore()
     const credentials = createSecureCredentials(store, createSafeStorage())
+    const oldToken = `sk-${'b'.repeat(48)}`
+    const nextToken = `sk-${'n'.repeat(48)}`
+    await credentials.saveCredential(oldToken)
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'private-pairing-id',
-            device_secret: 'private-device-secret',
-            user_code: 'ABCD-1234',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`,
-            expires_at: 700,
-          },
-        })
-      }
-      return json({ success: true, data: { status: 'claimed', token: 'missing-prefix' } })
+      if (url.pathname === '/api/me') return json({ success: true, data: { id: 9, username: 'old-user' } })
+      return json({ success: true, data: { token: nextToken, user: { id: 10, username: 'new-user' } } })
     })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
+    const auth = createCommunityAuth({ credentials, fetch: fetcher })
 
-    await auth.startPairing()
-    await expect(auth.pollPairing()).rejects.toThrow('无效会话')
+    await expect(auth.status()).resolves.toEqual({ state: 'signed-in', user: { id: 9, username: 'old-user' } })
+    await expect(auth.login('new-user', 'pw-secret-5')).resolves.toEqual({ state: 'signed-in', user: { id: 10, username: 'new-user' } })
+    await expect(credentials.withCredential((value) => value)).resolves.toBe(nextToken)
+    const persisted = String(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY))
+    expect(persisted).not.toContain(oldToken)
+    expect(persisted).not.toContain('pw-secret-5')
+  })
+
+  it('does not persist a session when logout wins the race against a pending login', async () => {
+    const store = createMemoryStore()
+    const credentials = createSecureCredentials(store, createSafeStorage())
+    await credentials.saveCredential(`sk-${'b'.repeat(48)}`)
+    const loginResponse = deferred<Response>()
+    const token = `sk-${'g'.repeat(48)}`
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/api/me') return json({ success: true, data: { id: 9, username: 'old-user' } })
+      if (url.pathname === '/api/auth/logout') return json({ success: true, data: {} })
+      return loginResponse.promise
+    })
+    const auth: CommunityAuthService = createCommunityAuth({ credentials, fetch: fetcher })
+
+    const pending = auth.login('alice', 'pw-secret-6')
+    await auth.logout()
+    loginResponse.resolve(json({ success: true, data: { token, user: { id: 11, username: 'race-user' } } }))
+    await expect(pending).resolves.toEqual({ state: 'signed-out' })
     await expect(credentials.hasCredential()).resolves.toBe(false)
+    expect(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY)).toBeNull()
   })
 
-  it('keeps a verified session while cancelling and clears the encrypted credential when remote logout fails', async () => {
+  it('pins login requests to the trusted origin even when the community origin env points elsewhere', async () => {
+    vi.stubEnv('OHMYTX_COMMUNITY_ORIGIN', 'https://evil.example.com')
+    const store = createMemoryStore()
+    const credentials = createSecureCredentials(store, createSafeStorage())
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      expect(new URL(String(input)).origin).toBe(TRUSTED_COMMUNITY_ORIGIN)
+      return json({ success: true, data: { token: `sk-${'o'.repeat(48)}`, user: { id: 4, username: 'pinned' } } })
+    })
+    const auth = createCommunityAuth({ credentials, fetch: fetcher })
+
+    await expect(auth.login('pinned', 'pw-secret-7')).resolves.toEqual({ state: 'signed-in', user: { id: 4, username: 'pinned' } })
+    expect(String(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY))).not.toContain('evil.example.com')
+  })
+
+  it('clears the local session even when the remote logout endpoint fails', async () => {
     const store = createMemoryStore()
     const credentials = createSecureCredentials(store, createSafeStorage())
     await credentials.saveCredential(`sk-${'b'.repeat(48)}`)
@@ -208,141 +271,12 @@ describe('community device auth', () => {
       if (url.pathname === '/api/me') return json({ success: true, data: { id: 9, username: 'alice' } })
       return json({ success: false, data: null }, 503)
     })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
+    const auth = createCommunityAuth({ credentials, fetch: fetcher })
 
-    await expect(auth.cancelPairing()).resolves.toEqual({ state: 'signed-in', user: { id: 9, username: 'alice' } })
+    await expect(auth.status()).resolves.toEqual({ state: 'signed-in', user: { id: 9, username: 'alice' } })
     await expect(auth.logout()).resolves.toEqual({ state: 'signed-out' })
     await expect(credentials.hasCredential()).resolves.toBe(false)
     expect(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY)).toBeNull()
-  })
-
-  it('surfaces the real server message when pairing start is rejected', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const fetcher = vi.fn(async () => json({ success: false, message: '请求过于频繁，请稍后再试' }, 429))
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
-
-    await expect(auth.startPairing()).rejects.toThrow('请求过于频繁，请稍后再试')
-  })
-
-  it('keeps pairing active and backs off when a manual poll is rate limited', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const openExternal = vi.fn(async () => undefined)
-    let pollCount = 0
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'private-pairing-id',
-            device_secret: 'private-device-secret',
-            user_code: 'ABCD-1234',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=ABCD-1234`,
-            expires_at: 700,
-          },
-        })
-      }
-      expect(url.pathname).toBe('/api/device/pairing/poll')
-      pollCount += 1
-      if (pollCount === 1) return json({ success: false, message: '请求过于频繁，请稍后再试' }, 429)
-      return json({ success: true, data: { status: 'pending' } })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal, fetch: fetcher })
-
-    await auth.startPairing()
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'pairing', pollAfterMs: 6_000 })
-    expect(await auth.status()).toEqual({ state: 'pairing', pollAfterMs: 6_000 })
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'pairing', pollAfterMs: 3_000 })
-  })
-
-  it('recovers the same claimed token after a retryable poll failure', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    let pollCount = 0
-    const token = `sk-${'r'.repeat(48)}`
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'recovery-pairing-id',
-            device_secret: 'recovery-device-secret',
-            user_code: 'RECOVER-1',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=RECOVER-1`,
-            expires_at: 700,
-          },
-        })
-      }
-      pollCount += 1
-      if (pollCount === 1) throw new DOMException('aborted', 'AbortError')
-      return json({ success: true, data: { status: 'claimed', token, user: { id: 14, username: 'recovered-user' } } })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
-
-    await auth.startPairing()
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'pairing', pollAfterMs: 6_000 })
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'signed-in', user: { id: 14, username: 'recovered-user' } })
-    await expect(credentials.withCredential((value) => value)).resolves.toBe(token)
-  })
-
-  it('backs off when a rate-limited gateway response is not JSON', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'html-pairing-id',
-            device_secret: 'html-device-secret',
-            user_code: 'HTML-429',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=HTML-429`,
-            expires_at: 700,
-          },
-        })
-      }
-      return new Response('<html>rate limited</html>', { status: 429, headers: { 'content-type': 'text/html' } })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
-
-    await auth.startPairing()
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'pairing', pollAfterMs: 6_000 })
-  })
-
-  it('accepts a normal community user after a complete claimed response', async () => {
-    const store = createMemoryStore()
-    const credentials = createSecureCredentials(store, createSafeStorage())
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/api/device/pairing/start') {
-        return json({
-          success: true,
-          data: {
-            pairing_id: 'pairing-id',
-            device_secret: 'device-secret',
-            user_code: 'NORMAL-01',
-            approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=NORMAL-01`,
-            expires_at: 700,
-          },
-        })
-      }
-      return json({
-        success: true,
-        data: {
-          status: 'claimed',
-          token: `sk-${'c'.repeat(48)}`,
-          user: { id: 12, username: 'normal-user', role: 1, status: 1 },
-        },
-      })
-    })
-    const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
-
-    await auth.startPairing()
-    await expect(auth.pollPairing()).resolves.toEqual({ state: 'signed-in', user: { id: 12, username: 'normal-user', role: 1, status: 1 } })
   })
 
   it('clears only an unauthorized stored credential and reports other verification failures', async () => {
@@ -355,7 +289,7 @@ describe('community device auth', () => {
       const store = createMemoryStore()
       const credentials = createSecureCredentials(store, createSafeStorage())
       await credentials.saveCredential(`sk-${'d'.repeat(48)}`)
-      const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: async () => testCase.response.clone() })
+      const auth = createCommunityAuth({ credentials, fetch: async () => testCase.response.clone() })
       if (testCase.clears) {
         await expect(auth.status()).resolves.toEqual({ state: 'signed-out' })
         await expect(credentials.hasCredential()).resolves.toBe(false)
@@ -365,35 +299,67 @@ describe('community device auth', () => {
       }
     }
   })
+})
 
-  it('rejects unknown pairing states and claimed responses without a complete user', async () => {
-    for (const data of [
-      { status: 'unexpected' },
-      { status: 'claimed', token: `sk-${'e'.repeat(48)}` },
-    ]) {
-      const store = createMemoryStore()
-      const credentials = createSecureCredentials(store, createSafeStorage())
-      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(String(input))
-        if (url.pathname === '/api/device/pairing/start') {
-          return json({
-            success: true,
-            data: {
-              pairing_id: 'pairing-id',
-              device_secret: 'device-secret',
-              user_code: 'STATE-01',
-              approval_url: `${TRUSTED_COMMUNITY_ORIGIN}${COMMUNITY_PAIRING_PAGE_PATH}?code=STATE-01`,
-              expires_at: 700,
-            },
-          })
-        }
-        return json({ success: true, data })
-      })
-      const auth = createCommunityAuth({ credentials, openExternal: async () => undefined, fetch: fetcher })
+describe('community account register', () => {
+  it('requests an email verification code against the trusted origin', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      expect(url.origin).toBe(TRUSTED_COMMUNITY_ORIGIN)
+      expect(url.pathname).toBe('/api/auth/verification')
+      expect(url.searchParams.get('email')).toBe('user@example.com')
+      return json({ success: true })
+    })
+    const auth = createCommunityAuth({ credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()), fetch: fetcher })
+    await expect(auth.requestEmailVerification(' user@example.com ')).resolves.toBeUndefined()
+    // 非法邮箱在主进程内直接拒绝，不发网络请求
+    await expect(auth.requestEmailVerification('not-an-email')).rejects.toThrow('邮箱地址无效')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
 
-      await auth.startPairing()
-      await expect(auth.pollPairing()).rejects.toThrow()
-      await expect(credentials.hasCredential()).resolves.toBe(false)
-    }
+  it('registers with email+code and signs in with the returned session', async () => {
+    const store = createMemoryStore()
+    const credentials = createSecureCredentials(store, createSafeStorage())
+    const token = `sk-${'b'.repeat(48)}`
+    const password = 'pw-secret-3'
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      expect(url.origin).toBe(TRUSTED_COMMUNITY_ORIGIN)
+      expect(url.pathname).toBe('/api/auth/register')
+      expect(init?.method).toBe('POST')
+      expect(init?.body).toBe(JSON.stringify({ username: 'alice', password, email: 'user@example.com', verification_code: '123456' }))
+      return json({ success: true, data: { token, user: { id: 9, username: 'alice' } } })
+    })
+    const auth = createCommunityAuth({ credentials, fetch: fetcher })
+    const result = await auth.register({ username: 'alice', password, email: 'user@example.com', verificationCode: '123456' })
+    expect(result).toEqual({ state: 'signed-in', user: { id: 9, username: 'alice' } })
+    // 注册即登录：令牌只进 safeStorage，不出现在返回值里
+    expect(JSON.stringify(result)).not.toContain(token)
+    const persisted = String(store.data.get(COMMUNITY_AUTH_CREDENTIAL_KEY))
+    expect(persisted).not.toBe(token)
+    expect(persisted).not.toContain(token)
+    await expect(credentials.withCredential((value) => value)).resolves.toBe(token)
+  })
+
+  it('registers without email when the server has email verification disabled', async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.body).toBe(JSON.stringify({ username: 'alice', password: 'pw-secret-4' }))
+      return json({ success: true, data: { token: `sk-${'d'.repeat(48)}`, user: { id: 11, username: 'alice' } } })
+    })
+    const auth = createCommunityAuth({ credentials: createSecureCredentials(createMemoryStore(), createSafeStorage()), fetch: fetcher })
+    await expect(auth.register({ username: 'alice', password: 'pw-secret-4' })).resolves.toEqual({ state: 'signed-in', user: { id: 11, username: 'alice' } })
+  })
+
+  it('surfaces server rejection messages and retryable rate limits', async () => {
+    const credentials = createSecureCredentials(createMemoryStore(), createSafeStorage())
+    const duplicate = createCommunityAuth({ credentials, fetch: async () => json({ success: false, message: '用户名已存在，或已注销' }) })
+    await expect(duplicate.register({ username: 'alice', password: 'pw' })).rejects.toThrow('用户名已存在，或已注销')
+
+    const rateLimited = createCommunityAuth({ credentials, fetch: async () => json({ success: false, message: '验证码请求过于频繁，请稍后再试' }, 429) })
+    const error = await loginError(rateLimited.register({ username: 'alice', password: 'pw', email: 'user@example.com', verificationCode: '000000' }))
+    expect(error.retryable).toBe(true)
+
+    const badCode = createCommunityAuth({ credentials, fetch: async () => json({ success: false, message: '验证码错误或已过期' }) })
+    await expect(badCode.register({ username: 'alice', password: 'pw', email: 'user@example.com', verificationCode: '000000' })).rejects.toThrow('验证码错误或已过期')
   })
 })

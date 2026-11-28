@@ -63,10 +63,19 @@ export interface UpgradeReportItem {
   file: string
   line: number
   code: string
-  /** must_migrate = 目标版本已弃用，必须处理；new_field = 目标版本新增，可选用 */
-  kind: 'must_migrate' | 'new_field'
+  /** must_migrate = 目标版本已弃用且旧写法不再生效，必须处理；
+   *  legacy_ok = 官方改用新写法、但引擎仍解析旧写法（可继续用，建议迁移）；
+   *  new_field = 目标版本新增，可选用 */
+  kind: 'must_migrate' | 'legacy_ok' | 'new_field'
   message: string
   suggestion: string
+}
+
+/** 升级报告条目标签（UI 与文本导出共用；软弃用不能显示成"必须处理"） */
+export function upgradeItemLabel(kind: UpgradeReportItem['kind']): string {
+  if (kind === 'must_migrate') return '必须处理'
+  if (kind === 'legacy_ok') return '建议迁移'
+  return '可选用'
 }
 
 export interface UpgradeReport {
@@ -285,19 +294,31 @@ export async function buildUpgradeReport(
       if (!code) continue
       const add = versionOf(code.addVersion)
       const remove = versionOf(code.removeVersion)
-      // 目标版本已弃用且 from 时存在 → 必须处理
+      // 目标版本已弃用且 from 时存在
       if (remove !== undefined && remove >= 0 && remove > fromNumber && remove <= toNumber && add !== undefined && add <= fromNumber) {
-        mustFixCount++
         const removedName = versionNumberToName(remove)
         const sug = getMigrateSuggestion(code.code, codes)
-        items.push({
-          file,
-          line: kv.line,
-          code: code.code,
-          kind: 'must_migrate',
-          message: `「${kv.key}」在版本 ${removedName ?? remove} 已弃用，升级到 ${toVersion} 后不再生效`,
-          suggestion: sug.migrateTo ? `改用替代字段「${sug.migrateTo}」` : '查找替代字段或移除该键',
-        })
+        if (code.legacyCompat) {
+          // 软弃用：引擎仍解析旧写法，升级后照跑 → 不计入"必须处理"，只建议迁移
+          items.push({
+            file,
+            line: kv.line,
+            code: code.code,
+            kind: 'legacy_ok',
+            message: `「${kv.key}」自 ${removedName ?? remove} 起官方改用新写法（旧写法仍可用）`,
+            suggestion: sug.migrateTo ? `建议改用「${sug.migrateTo}」` : '可继续使用；新内容建议按代码表现行写法',
+          })
+        } else {
+          mustFixCount++
+          items.push({
+            file,
+            line: kv.line,
+            code: code.code,
+            kind: 'must_migrate',
+            message: `「${kv.key}」在版本 ${removedName ?? remove} 已弃用，升级到 ${toVersion} 后不再生效`,
+            suggestion: sug.migrateTo ? `改用替代字段「${sug.migrateTo}」` : '查找替代字段或移除该键',
+          })
+        }
       } else if (add !== undefined && add > fromNumber && add <= toNumber) {
         // 目标版本新增字段 → 信息性提示（可选用）
         newFieldCount++
@@ -362,7 +383,7 @@ export function upgradeReportToText(r: UpgradeReport): string {
   lines.push('── 改动清单 ──')
   for (const it of r.items) {
     const loc = it.file ? `${it.file}:${it.line}` : ''
-    const tag = it.kind === 'must_migrate' ? '必须处理' : '可选用'
+    const tag = upgradeItemLabel(it.kind)
     lines.push(`[${tag}] ${loc} ${it.message}（建议：${it.suggestion}）`)
   }
   return lines.join('\n')

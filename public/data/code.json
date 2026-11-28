@@ -1039,7 +1039,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "attack",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "turretTurnSpeed",
@@ -1049,7 +1050,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "attack",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "turretRotateWithBody",
@@ -3509,7 +3511,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "graphics",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "animation_TYPE_scale_end",
@@ -3519,7 +3522,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "graphics",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "animation_TYPE_speed",
@@ -3529,7 +3533,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "graphics",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "animation_TYPE_pingPong",
@@ -3539,7 +3544,8 @@
       "addVersion": 2,
       "removeVersion": 9,
       "section": "graphics",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "showRangeUIGuide",
@@ -5709,7 +5715,8 @@
       "addVersion": 2,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "scale_end",
@@ -5719,7 +5726,8 @@
       "addVersion": 3,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "addActionCooldownTime",
@@ -7849,7 +7857,8 @@
       "addVersion": 2,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "end",
@@ -7859,7 +7868,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "animation",
@@ -8329,7 +8339,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "animation_TYPE_end",
@@ -8339,7 +8350,8 @@
       "addVersion": 1,
       "removeVersion": 9,
       "section": "Specific",
-      "demo": ""
+      "demo": "",
+      "legacyCompat": true
     },
     {
       "code": "shootDelayMultiplier",
@@ -11669,7 +11681,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_convertTo: customTank_2"
+      "demo": "示例：\naction_1_convertTo: customTank_2",
+      "legacyCompat": true
     },
     {
       "code": "action_#_pos",
@@ -11679,7 +11692,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_pos: 0.1"
+      "demo": "示例：\naction_1_pos: 0.1",
+      "legacyCompat": true
     },
     {
       "code": "action_#_price",
@@ -11689,7 +11703,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_price: 1000"
+      "demo": "示例：\naction_1_price: 1000",
+      "legacyCompat": true
     },
     {
       "code": "action_#_text",
@@ -11699,7 +11714,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_text: Upgrade to Custom Tank 2"
+      "demo": "示例：\naction_1_text: Upgrade to Custom Tank 2",
+      "legacyCompat": true
     },
     {
       "code": "action_#_description",
@@ -11709,7 +11725,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_description: -Converts the tank"
+      "demo": "示例：\naction_1_description: -Converts the tank",
+      "legacyCompat": true
     },
     {
       "code": "action_#_addEnergy",
@@ -11719,7 +11736,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_addEnergy: 10"
+      "demo": "示例：\naction_1_addEnergy: 10",
+      "legacyCompat": true
     },
     {
       "code": "action_#_whenBuilding_cannotMove",
@@ -11729,7 +11747,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\naction_1_whenBuilding_cannotMove: true"
+      "demo": "示例：\naction_1_whenBuilding_cannotMove: true",
+      "legacyCompat": true
     },
     {
       "code": "canBuild_#_name/pos/isLocked",
@@ -11739,7 +11758,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\ncanBuild_1_name: tank"
+      "demo": "示例：\ncanBuild_1_name: tank",
+      "legacyCompat": true
     },
     {
       "code": "canBuild_#_name",
@@ -11749,7 +11769,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\ncanBuild_1_name: tank"
+      "demo": "示例：\ncanBuild_1_name: tank",
+      "legacyCompat": true
     },
     {
       "code": "canBuild_#_pos",
@@ -11759,7 +11780,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\ncanBuild_1_pos: 0.1"
+      "demo": "示例：\ncanBuild_1_pos: 0.1",
+      "legacyCompat": true
     },
     {
       "code": "canBuild_#_isLocked",
@@ -11769,7 +11791,8 @@
       "addVersion": 0,
       "removeVersion": 9,
       "section": "core",
-      "demo": "示例：\ncanBuild_1_isLocked: true"
+      "demo": "示例：\ncanBuild_1_isLocked: true",
+      "legacyCompat": true
     },
     {
       "code": "autoTriggerCheckWhileNotBuilt",

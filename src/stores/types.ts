@@ -16,7 +16,6 @@ export interface CommunityAuthState {
   status: CommunityAuthStatus
   user: CommunityUser | null
   error: string | null
-  pairing: { userCode: string; expiresAt: number } | null
 }
 
 /** 设置面板页签。engineDlc 为 M42 引擎渲染 DLC 的目录与授权页。 */
@@ -213,14 +212,14 @@ export interface WorkspaceStoreActions {
   setActiveSurface(surface: WorkspaceSurface): void
   /** 云书包：打开/关闭仓库详情与子页签（会话内导航状态） */
   setCloudBagView(patch: { slug?: string | null; section?: 'files' | 'issues' | 'versions' | 'members' | 'settings' }): void
-  /** Refresh the browser-auth community session from the saved token. */
+  /** Refresh the community session from the saved token. */
   refreshCommunityAuth(): Promise<void>
-  /** Start browser pairing and continue checking until it completes or expires. */
-  loginCommunity(): Promise<void>
-  /** Immediately check the active pairing without waiting for the next automatic check. */
-  checkCommunityPairing(): Promise<void>
-  /** Cancel the active browser pairing. */
-  cancelCommunityPairing(): Promise<void>
+  /** Sign in with username/password; the session token stays in main-process safeStorage. */
+  loginCommunity(username: string, password: string): Promise<void>
+  /** 邮箱验证码注册：成功即登录（令牌进主进程 safeStorage）。 */
+  registerCommunity(input: { username: string; password: string; email?: string; verificationCode?: string }): Promise<void>
+  /** 请求注册邮箱验证码（服务端限频 3 次/10 分钟/IP+邮箱）。 */
+  requestCommunityEmailVerification(email: string): Promise<void>
   /** Clear the local community session and revoke it when possible. */
   logoutCommunity(): Promise<void>
   /** 离线使用：跳过社区登录进入本地编辑（社区页显示引导登录占位） */

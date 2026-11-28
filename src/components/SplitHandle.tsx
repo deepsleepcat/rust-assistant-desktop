@@ -18,12 +18,13 @@ export interface SplitHandleProps {
   onDrag: (v: number) => void
   /** 拖动结束/键盘调整后提交（用于持久化） */
   onDragEnd: (v: number) => void
+  onDragCancel?: () => void
   /** 双击恢复默认值 */
   onReset?: () => void
   label: string
 }
 
-export function SplitHandle({ orientation, value, min, max, onDrag, onDragEnd, onReset, label }: SplitHandleProps) {
+export function SplitHandle({ orientation, value, min, max, onDrag, onDragEnd, onDragCancel, onReset, label }: SplitHandleProps) {
   const [dragging, setDragging] = useState(false)
   // M29：拖动中的实时值（读屏 aria-valuenow 跟手；不持久化）
   const [liveValue, setLiveValue] = useState<number | null>(null)
@@ -38,6 +39,14 @@ export function SplitHandle({ orientation, value, min, max, onDrag, onDragEnd, o
     },
     [min, max, onDrag],
   )
+  const cancelDrag = () => {
+    if (!dragRef.current) return
+    dragRef.current = null
+    setDragging(false)
+    setLiveValue(null)
+    onDragCancel?.()
+  }
+
   return (
     <div
       className={`splitter${dragging ? ' dragging' : ''}`}
@@ -77,12 +86,8 @@ export function SplitHandle({ orientation, value, min, max, onDrag, onDragEnd, o
         setLiveValue(null)
         onDragEnd(last)
       }}
-      onPointerCancel={() => {
-        if (!dragRef.current) return
-        dragRef.current = null
-        setDragging(false)
-        setLiveValue(null)
-      }}
+      onPointerCancel={cancelDrag}
+      onLostPointerCapture={cancelDrag}
       onDoubleClick={() => onReset?.()}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 40 : 10

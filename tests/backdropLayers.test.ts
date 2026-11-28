@@ -31,14 +31,14 @@ describe('background veil tokens', () => {
     expect(tokens).toMatch(/data-theme="dark"[\s\S]*--surface-1:/)
   })
 
-  it('keeps the editor veil more opaque so code stays readable over the image', () => {
+  it('keeps the editor veil more opaque and leaves at least 15% of the wallpaper visible through the primary panel', () => {
     const opacityOf = (token: string) => {
       const value = tokens.match(new RegExp(`${token}: color-mix\\(in srgb, var\\(--\\S+\\) (\\d+)%`))
       return Number(value?.[1] ?? NaN)
     }
     expect(opacityOf('--veil-editor')).toBeGreaterThan(opacityOf('--veil-panel'))
     expect(opacityOf('--veil-editor')).toBeGreaterThanOrEqual(80)
-    expect(opacityOf('--veil-panel')).toBeLessThanOrEqual(70)
+    expect(opacityOf('--veil-panel')).toBeLessThanOrEqual(85)
   })
 })
 
@@ -51,6 +51,15 @@ describe('no stacked overlays in backdrop mode', () => {
     expect(desktop).toMatch(/\.has-backdrop\s*{[^}]*--shell-panel:\s*var\(--veil-panel\)/)
     expect(desktop).toMatch(/\.has-backdrop\s*{[^}]*--shell-editor:\s*var\(--veil-editor\)/)
     expect(desktop).not.toMatch(/\.desktop-shell \.panel[^{]*{[^}]*color-mix/)
+  })
+
+  it('fills the full dashboard surface even when only a short status message is shown', () => {
+    expect(dashboard).toMatch(/\.dashboard-panel\s*\{[^}]*flex:\s*1;/)
+  })
+
+  it('keeps the wallpaper muted behind the login page and the form on a solid surface', () => {
+    expect(desktop).toMatch(/\.has-backdrop \.surface-layer:has\(> \.surface-auth-gate\)\s*\{[^}]*background:\s*var\(--shell-panel\)/)
+    expect(desktop).toMatch(/\.has-backdrop \.surface-auth-gate\s*\{[^}]*background:\s*var\(--surface-1\)/)
   })
 
   it('has-backdrop rules use the veil tokens instead of ad-hoc color-mix layers', () => {

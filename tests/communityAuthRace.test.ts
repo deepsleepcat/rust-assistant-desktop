@@ -29,23 +29,21 @@ function fixture() {
       started.resolve()
       return delayed.promise
     }
-    if (path.endsWith('/pairing/start')) return Response.json({ success: true, data: { pairing_id: 'isolated', device_secret: randomBytes(16).toString('hex'), user_code: 'TEST-ONLY', expires_at: Math.floor(Date.now() / 1000) + 600 } })
-    if (path.endsWith('/pairing/poll')) return Response.json({ success: true, data: { status: 'claimed', token: next, user: { id: 2, username: 'isolated-next' } } })
+    if (path === '/api/auth/login') return Response.json({ success: true, data: { token: next, user: { id: 2, username: 'isolated-next' } } })
     if (path === '/api/me') return Response.json({ success: true, data: { id: 2, username: 'isolated-next' } })
     return Response.json({ success: true, data: {} })
   })
-  const auth = createCommunityAuth({ credentials, fetch: fetcher, openExternal: async () => {} })
+  const auth = createCommunityAuth({ credentials, fetch: fetcher })
   const loginNext = async () => {
     await auth.invalidate()
-    await auth.startPairing()
-    expect((await auth.pollPairing()).state).toBe('signed-in')
+    await auth.login('isolated-next', 'pw-for-race-tests')
   }
   return { old, next, credentials, started, delayed, fetcher, auth, loginNext, hasNext: () => current === next }
 }
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('delayed authenticated responses (isolated memory credentials, no network)', () => {
-  it.each(['/api/community/dashboard', '/api/community/posts', '/api/usage'])('old 401 on %s preserves a subsequently paired credential', async (path) => {
+  it.each(['/api/community/dashboard', '/api/community/posts', '/api/usage'])('old 401 on %s preserves a subsequently signed-in credential', async (path) => {
     const f = fixture()
     vi.stubGlobal('fetch', f.fetcher)
     let handler!: (event: unknown, input: CommunityRequest) => unknown
@@ -59,7 +57,7 @@ describe('delayed authenticated responses (isolated memory credentials, no netwo
     expect((await f.auth.status()).state).toBe('signed-in')
   })
 
-  it('auth status old /api/me 401 preserves the new paired session', async () => {
+  it('auth status old /api/me 401 preserves the new signed-in session', async () => {
     const f = fixture()
     const pending = f.auth.status()
     await f.started.promise
@@ -83,10 +81,9 @@ describe('conditional invalidation serialization', () => {
     expect(await f.credentials.hasCredential()).toBe(false)
   })
 
-  it('keeps pairing save behind the entire conditional compare-and-clear task', async () => {
+  it('keeps the login save behind the entire conditional compare-and-clear task', async () => {
     const f = fixture()
     await f.auth.invalidate()
-    await f.auth.startPairing()
     await f.credentials.saveCredential(f.old) // seed only the isolated in-memory fixture
     const compared = deferred<void>(), release = deferred<void>()
     const readCredential = f.credentials.withCredential
@@ -97,16 +94,16 @@ describe('conditional invalidation serialization', () => {
     })
     const conditional = f.auth.invalidateIfCredential(f.old)
     await compared.promise
-    const pairing = f.auth.pollPairing()
+    const login = f.auth.login('isolated-next', 'pw-for-race-tests')
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(f.hasNext()).toBe(false)
     release.resolve()
     expect(await conditional).toBe(true)
-    expect((await pairing).state).toBe('signed-in')
+    expect((await login).state).toBe('signed-in')
     expect(f.hasNext()).toBe(true)
   })
 
-  it('does not cache an old successful /api/me response over the new paired user', async () => {
+  it('does not cache an old successful /api/me response over the new signed-in user', async () => {
     const f = fixture()
     const pending = f.auth.status()
     await f.started.promise

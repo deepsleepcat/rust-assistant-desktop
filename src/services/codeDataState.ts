@@ -21,6 +21,10 @@ export interface CodeInfo {
   type: string
   addVersion?: number
   removeVersion?: number
+  /** 官方已弃用、但引擎仍解析旧写法（1.15-p10 那批"软弃用"字段）。
+   *  提示里应说明「仍可用、老模组照跑」，不能只说「已废弃」；新内容建议改用新写法。
+   *  依据：_decompiled 反编译源码里仍存在对应解析分支。 */
+  legacyCompat?: boolean
   section: string
   demo?: string
 }

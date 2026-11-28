@@ -7,6 +7,7 @@ import {
   layoutMode,
   pxToRatio,
   ratioToPx,
+  workbenchSplitterSpace,
 } from '../src/utils/layout'
 
 describe('clampWidth / clampRatio', () => {
@@ -21,6 +22,15 @@ describe('clampWidth / clampRatio', () => {
     expect(clampRatio(0)).toBe(0.15)
     expect(clampRatio(1)).toBe(0.8)
     expect(clampRatio(0.5)).toBe(0.5)
+  })
+})
+
+describe('workbenchSplitterSpace', () => {
+  it('只为未折叠的一侧保留 8px 拖动区', () => {
+    expect(workbenchSplitterSpace(false, false)).toBe(0)
+    expect(workbenchSplitterSpace(true, false)).toBe(8)
+    expect(workbenchSplitterSpace(false, true)).toBe(8)
+    expect(workbenchSplitterSpace(true, true)).toBe(16)
   })
 })
 

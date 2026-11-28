@@ -46,10 +46,7 @@ const knowledgePack = createKnowledgePack(
   path.join(__dirname, '..', '..', 'public', 'data'),
 )
 const communityCredentials = createSecureCredentials(store, safeStorage)
-const communityAuth = createCommunityAuth({
-  credentials: communityCredentials,
-  openExternal: (url) => shell.openExternal(url),
-})
+const communityAuth = createCommunityAuth({ credentials: communityCredentials })
 // DeepSeek API Key 同样只走 safeStorage（独立键）；渲染层只见「已配置」状态
 const deepSeekCredentials = createSecureCredentials(store, safeStorage, DEEPSEEK_CREDENTIAL_KEY)
 

@@ -118,7 +118,15 @@
 .codetable-panel .ct-code-desc { grid-column: 1 / -1; }
 .codetable-panel .codetable-empty { margin: 6px; }
 /* 窄窗口回退：同一份代码表放在居中浮层里（卡片撑满高度，内部仍是面板布局） */
-.codetable-overlay-card { width: min(760px, 96vw); height: min(560px, 88vh); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.codetable-overlay-card {
+  width: min(760px, calc(100vw - 64px));
+  height: min(560px, calc(100dvh - 64px));
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-md);
+}
 .codetable-overlay-card > .codetable-panel { flex: 1; min-height: 0; }
 
 /* ── 右侧面板（Git / 代码表页签，样式与编辑器文件标签一致） ── */

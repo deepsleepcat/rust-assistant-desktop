@@ -101,6 +101,8 @@ export interface AppSettings {
   knowledgeSourceUrl: string
   /** M18：可选镜像源列表（用户添加；下拉切换用） */
   knowledgeSources: string[]
+  /** 鼠标指针可辨识度引导：上次提示过的应用版本（'' = 从未提示；应用升级后会再提示一次） */
+  pointerHintVersion: string
 }
 
 /** 一个项目 = 一个铁锈战争模组目录 */

@@ -26,7 +26,7 @@ export interface SemanticIssue {
 /** 检查器上下文：代码表查询 + 可选的跨文件数据 */
 export interface SemanticCheckContext {
   /** 键 → 代码表条目（大小写不敏感由实现方保证；版本字段供版本兼容检查） */
-  findCode?: (key: string) => { type: string; description?: string; demo?: string; addVersion?: number; removeVersion?: number } | undefined
+  findCode?: (key: string) => { type: string; description?: string; demo?: string; addVersion?: number; removeVersion?: number; legacyCompat?: boolean } | undefined
   /** 值类型查询（枚举 list 等） */
   findType?: (type: string) => ValueTypeInfo | undefined
   /** 中文显示层回译（中文键/值 → 英文） */

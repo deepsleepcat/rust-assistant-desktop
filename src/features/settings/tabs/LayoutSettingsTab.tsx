@@ -30,7 +30,7 @@ export function LayoutSettingsTab() {
       <div className="setting-divider" />
       <div className="setting-title">折叠状态</div>
       <div className="desc" style={{ marginBottom: 8 }}>
-        折叠后可拖分隔条或从命令面板重新打开
+        折叠后可点击工作区左上角的「项目」重新展开。
       </div>
       <div className="setting-row">
         <span className="label">项目区整体折叠</span>

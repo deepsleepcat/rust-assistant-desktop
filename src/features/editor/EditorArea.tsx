@@ -16,6 +16,7 @@ import { AppIcon } from '../../components/AppIcon'
 import { LogoR } from '../../components/LogoR'
 import { ConfirmBox, PromptModal } from '../../components/Modal'
 import { EditorMirror } from './EditorMirror'
+import { PointerVisibilityHint } from './PointerVisibilityHint'
 import { isUnitFile, UnitFormPanel } from './unitForm/UnitFormPanel'
 import { UnitPreviewModal } from './unitPreview/UnitPreviewModal'
 import { isMapFile, MapViewer, type MapCamera } from '../map/MapViewer'
@@ -611,6 +612,8 @@ function EditorPane({
           <OverflowToolbar actions={actions} />
         </div>
       </div>
+      {/* 新版本首次进入代码区：浅色白底上系统指针可能看不清，引导一次（记录版本后不再出现） */}
+      <PointerVisibilityHint />
       {!outlineCollapsed && sections.length > 0 && (
         <div className="editor-outline" style={{ height: liveOutlineH ?? outlineHeight }}>
           {sections.map((section) => (

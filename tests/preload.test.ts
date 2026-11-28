@@ -79,16 +79,12 @@ describe('preload 桥契约', () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith('cloudbag:restore', 'C:\\proj', bytes, 7)
   })
 
-  it('设备认证只映射状态式 IPC，不接收或返回令牌参数', async () => {
-    const auth = api().auth as Record<string, (...args: never[]) => Promise<unknown>>
+  it('认证只映射状态/登录/退出三通道，账密原样透传，不接收或返回令牌参数', async () => {
+    const auth = api().auth as Record<string, (...args: unknown[]) => Promise<unknown>>
     await auth.status()
     expect(mocks.invoke).toHaveBeenLastCalledWith('auth:status')
-    await auth.startPairing()
-    expect(mocks.invoke).toHaveBeenLastCalledWith('auth:startPairing')
-    await auth.pollPairing()
-    expect(mocks.invoke).toHaveBeenLastCalledWith('auth:pollPairing')
-    await auth.cancelPairing()
-    expect(mocks.invoke).toHaveBeenLastCalledWith('auth:cancelPairing')
+    await auth.login('u', 'p')
+    expect(mocks.invoke).toHaveBeenLastCalledWith('auth:login', 'u', 'p')
     await auth.logout()
     expect(mocks.invoke).toHaveBeenLastCalledWith('auth:logout')
   })
