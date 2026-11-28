@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AppIcon } from '../../components/AppIcon'
 import { Modal } from '../../components/Modal'
 import { PanelState } from '../../components/PanelState'
+import { FileTypeIcon, FolderIcon } from '../../components/icons'
 import type { CloudBagApi } from '../../services/cloudBagApi'
 import { buildCloudBagTree, formatBytes } from './cloudBagData'
 
@@ -23,7 +24,8 @@ export function TreeNodeRow({ node, depth, onOpenFile, expanded, toggle }: {
           onClick={() => toggle(node.path)}
           aria-expanded={open}
         >
-          <AppIcon name={open ? 'expand' : 'folder'} size={12} /> {node.name}
+          <span aria-hidden="true"><FolderIcon size={15} open={open} /></span>
+          {node.name}
         </button>
         {open && node.children.map((child) => (
           <TreeNodeRow key={child.path} node={child} depth={depth + 1} onOpenFile={onOpenFile} expanded={expanded} toggle={toggle} />
@@ -39,7 +41,8 @@ export function TreeNodeRow({ node, depth, onOpenFile, expanded, toggle }: {
       onClick={() => onOpenFile(node.path)}
       title={`${node.path}（${formatBytes(node.size)}）`}
     >
-      <AppIcon name="file" size={12} /> {node.name}
+      <span aria-hidden="true"><FileTypeIcon name={node.name} /></span>
+      {node.name}
       <span className="grow" />
       <span className="post-card-meta">{formatBytes(node.size)}</span>
     </button>
