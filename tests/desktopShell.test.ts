@@ -5,11 +5,11 @@ import { DESKTOP_NAV_ITEMS, needsCommunityAuth, surfaceDirection, surfaceLabel }
 import { normalizeDesktopPreferences } from '../src/components/desktop/desktopPreferences'
 
 describe('desktop shell contract', () => {
-  it('keeps the confirmed five-entry order, game as action', () => {
-    expect(DESKTOP_NAV_ITEMS.map((item) => item.id)).toEqual(['dashboard', 'cloudBag', 'editor', 'settings', 'launchGame'])
-    expect(DESKTOP_NAV_ITEMS.map((item) => item.label)).toEqual(['仪表盘', '云仓库', '工作区', '设置', '启动游戏'])
-    expect(DESKTOP_NAV_ITEMS.map((item) => item.en)).toEqual(['Dashboard', 'Cloud Repo', 'Workspace', 'Settings', 'Launch game'])
-    expect(DESKTOP_NAV_ITEMS.map((item) => item.icon)).toEqual(['layout', 'share', 'code', 'settings', 'play'])
+  it('lists only switchable pages in navigation order', () => {
+    expect(DESKTOP_NAV_ITEMS.map((item) => item.id)).toEqual(['dashboard', 'cloudBag', 'editor', 'settings'])
+    expect(DESKTOP_NAV_ITEMS.map((item) => item.label)).toEqual(['仪表盘', '云仓库', '工作区', '设置'])
+    expect(DESKTOP_NAV_ITEMS.map((item) => item.en)).toEqual(['Dashboard', 'Cloud Repo', 'Workspace', 'Settings'])
+    expect(DESKTOP_NAV_ITEMS.map((item) => item.icon)).toEqual(['layout', 'share', 'code', 'settings'])
   })
 
   it('cloud repo is the only online content surface and community content is gone', () => {

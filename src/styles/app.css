@@ -31,8 +31,6 @@ body {
    不再叠加桌面壳层的玻璃混合层（desktop.css 通过 --shell-* token 指向同一组 veil），
    也不使用 backdrop-filter —— 用户设置 blur=0 时，壳层不得继续模糊背景内容图。
    分区之间用底色透明度差（2%-6%）区分层级，不靠边框。 */
-.has-backdrop .titlebar,
-.has-backdrop .statusbar { background: var(--veil-chrome); }
 .has-backdrop .app-body .panel,
 .has-backdrop .app-body .welcome,
 .has-backdrop .app-body .conversation-view,
@@ -51,25 +49,6 @@ body {
 .has-backdrop .app-body .editor-outline { background: var(--veil-side); }
 .has-backdrop .wb-drawer { background: var(--veil-float); }
 
-/* 顶部 chrome */
-.titlebar {
-  position: relative; z-index: 2; height: var(--titlebar-h); flex-shrink: 0;
-  display: flex; align-items: center; padding: 0 12px;
-  background: color-mix(in srgb, var(--surface-0) 94%, transparent);
-  border-bottom: 1px solid var(--divider);
-  -webkit-app-region: drag;
-}
-.titlebar-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 9px; width: 100%; min-width: 0; }
-.titlebar-inner > * { -webkit-app-region: no-drag; }
-.titlebar-search {
-  display: flex; align-items: center; gap: 8px; width: min(420px, 42vw);
-  padding: 6px 11px; color: var(--text-muted); background: var(--surface-input);
-  border: 1px solid transparent; border-radius: var(--radius);
-  cursor: text; transition: border-color .15s, background .15s;
-}
-.titlebar-search:hover, .titlebar-search:focus-within { border-color: var(--border-strong); background: var(--surface-0); }
-.titlebar-search .hint { margin-left: auto; display: flex; gap: 3px; }
-.titlebar-search kbd { padding: 1px 5px; color: var(--text-secondary); background: var(--surface-0); border: 1px solid var(--border); border-radius: 4px; font: 12px var(--font-ui); }
 .community-account-btn { height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-secondary); font: 12px var(--font-ui); cursor: pointer; white-space: nowrap; }
 .community-account-btn:hover { background: var(--surface-hover); color: var(--accent); border-color: var(--accent); }
 .avatar-btn { width: 32px; height: 32px; margin-right: 154px; padding: 0; border: 1px solid var(--border); border-radius: 50%; corner-shape: round; overflow: hidden; background: var(--surface-1); color: var(--text-secondary); font: 600 12px/1 var(--font-ui); cursor: pointer; }
@@ -248,6 +227,7 @@ body.ra-compact .community-account-btn span { display: none; }
 .tab .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .tab-close { margin-left: auto; width: 22px; height: 22px; }
 .dirty-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; corner-shape: round; background: var(--accent); }
+.dirty-dot.pending-repair { background: var(--warning); }
 .welcome { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 36px; background: var(--editor); text-align: center; }
 .welcome-logo { width: 50px; height: 34px; display: grid; place-items: center; color: var(--text-primary); }
 .welcome h1 { margin: 6px 0 0; color: var(--text-primary); font: 650 24px var(--font-display); }
@@ -285,11 +265,6 @@ body.ra-compact .community-account-btn span { display: none; }
 .conv-input:disabled { opacity: .72; }
 .conv-input-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .conv-input-row .hint { flex: 1; color: var(--text-muted); font-size: 12px; }
-
-/* 底部状态栏 */
-.statusbar { position: relative; z-index: 2; height: var(--statusbar-h); flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 10px; border-top: 1px solid var(--divider); background: var(--surface-1); color: var(--text-secondary); font-size: 12px; }
-.statusbar .sb-left { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.statusbar .sb-right { display: flex; gap: 12px; }
 
 /* 弹窗、命令面板、设置：Material 浮层 */
 .modal-overlay, .command-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 32px; background: var(--overlay); }
@@ -367,13 +342,6 @@ body.ra-compact .community-account-btn span { display: none; }
   border-radius: inherit;
   corner-shape: inherit;
   pointer-events: none;
-}
-
-/* M29：布局响应式已由 WorkbenchLayout（容器宽度检测）接管——不再用 !important 覆盖
-   用户保存的栏宽，也不再直接隐藏 AI 面板（compact 模式走抽屉）。只保留标题栏收缩。 */
-@media (max-width: 1100px) {
-  .titlebar-search { width: min(320px, 34vw); margin-left: 10px; }
-  .titlebar-project { display: none; }
 }
 
 /* 启动登录门禁：独立全屏页（非弹窗），黑/白主题下与设置面板同风格 */

@@ -9,27 +9,29 @@ export function SurfaceNav() {
   const setActiveSurface = useWorkspaceStore((state) => state.setActiveSurface)
 
   return (
-    <aside className="desktop-rail" aria-label="主导航">
-      <div className="desktop-rail-brand" aria-label="铁锈工坊"><LogoR size="header" /></div>
-      <nav className="desktop-rail-nav" aria-label="工作面">
-        {DESKTOP_NAV_ITEMS.map((item) => {
-          const active = activeSurface === item.id
-          return (
-            <button key={item.id} type="button" className={`desktop-rail-button${active ? ' active' : ''}`}
-              aria-current={active ? 'page' : undefined} aria-label={`${item.label} ${item.en}`} title={`${item.label} ${item.en}`}
-              onClick={() => {
-                if (item.id === 'launchGame') void runGameAction()
-                else setActiveSurface(item.id)
-              }}>
-              <AppIcon name={item.icon} size={18} />
-              <span className="desktop-rail-tooltip" aria-hidden="true">
-                <span>{item.label}</span>
-                <small lang="en">{item.en}</small>
-              </span>
-            </button>
-          )
-        })}
+    <aside className="desktop-rail">
+      <div className="desktop-rail-brand" aria-hidden="true"><LogoR size="header" /></div>
+      <nav className="desktop-rail-nav" aria-label="主导航">
+        {DESKTOP_NAV_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="desktop-rail-button"
+            aria-current={activeSurface === item.id ? 'page' : undefined}
+            title={item.en}
+            onClick={() => setActiveSurface(item.id)}
+          >
+            <AppIcon name={item.icon} size={18} />
+            <span>{item.label}</span>
+          </button>
+        ))}
       </nav>
+      <div className="desktop-rail-actions">
+        <button type="button" className="desktop-rail-button" title="Launch game" onClick={() => void runGameAction()}>
+          <AppIcon name="play" size={18} />
+          <span>启动游戏</span>
+        </button>
+      </div>
     </aside>
   )
 }

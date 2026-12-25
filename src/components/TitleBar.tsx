@@ -1,26 +1,30 @@
 import { useWorkspaceStore } from '../stores/workspace'
 import { AppIcon } from './AppIcon'
+import { surfaceLabel } from './desktop/shellContract'
 import { formatShortcut, resolveShortcuts } from '../utils/shortcuts'
 
 export function TitleBar() {
+  const activeSurface = useWorkspaceStore((s) => s.activeSurface)
   const setCommandOpen = useWorkspaceStore((s) => s.setCommandOpen)
   const overrides = useWorkspaceStore((s) => s.settings.keyboardShortcuts)
   const shortcuts = resolveShortcuts(overrides)
 
   return (
     <header className="titlebar">
-      <div className="titlebar-inner">
-        <button
-          className="titlebar-search"
-          type="button"
-          onClick={() => setCommandOpen(true)}
-          aria-label="打开命令面板"
-        >
-          <AppIcon name="search" size={14} />
-          <span>搜索文件与命令…</span>
-          {shortcuts.commandPalette && <span className="hint"><kbd>{formatShortcut(shortcuts.commandPalette)}</kbd></span>}
-        </button>
+      <div className="titlebar-context">
+        <span className="titlebar-app">铁锈工坊</span>
+        <span className="titlebar-page">{surfaceLabel(activeSurface)}</span>
       </div>
+      <button
+        className="titlebar-search"
+        type="button"
+        onClick={() => setCommandOpen(true)}
+        aria-label="打开命令面板"
+      >
+        <AppIcon name="search" size={16} />
+        <span className="titlebar-search-label">搜索文件与命令</span>
+        {shortcuts.commandPalette && <kbd>{formatShortcut(shortcuts.commandPalette)}</kbd>}
+      </button>
       {window.rustAssistant?.platform === 'win32' && (
         <div className="window-controls" aria-label="窗口控制">
           <button type="button" aria-label="最小化" title="最小化" onClick={() => window.rustAssistant?.windowControl?.('minimize')}>

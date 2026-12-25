@@ -15,6 +15,17 @@ export function scanSections(text: string): SectionOutline[] {
   return sections
 }
 
+export function sectionAtLine(sections: readonly SectionOutline[], line: number): SectionOutline | undefined {
+  let start = 0
+  let end = sections.length
+  while (start < end) {
+    const middle = start + Math.floor((end - start) / 2)
+    if (sections[middle].line <= line) start = middle + 1
+    else end = middle
+  }
+  return sections[start - 1]
+}
+
 export function sectionFoldRanges(text: string): FoldRange[] {
   const lines = text.split('\n')
   const sections = scanSections(text)

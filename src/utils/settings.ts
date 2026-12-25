@@ -19,7 +19,7 @@ export const FONT_OPTIONS = [
 // 同时作为设置控件、清洗白名单与编辑器 CSS 变量映射的唯一来源。
 export const EDITOR_COLOR_OPTIONS = [
   { key: 'text', label: '正文', cssVariable: '--cm-text', themeVariable: '--text-primary' },
-  { key: 'label', label: '中文标签', cssVariable: '--cm-label', themeVariable: '--text-primary' },
+  { key: 'label', label: '中文标签', cssVariable: '--cm-label', themeVariable: '--text-secondary' },
   { key: 'comment', label: '注释', cssVariable: '--cm-comment', themeVariable: '--cm-comment' },
   { key: 'section', label: '节名', cssVariable: '--cm-section', themeVariable: '--cm-section' },
   { key: 'key', label: '普通键', cssVariable: '--cm-key', themeVariable: '--cm-key' },

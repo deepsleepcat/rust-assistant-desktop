@@ -281,6 +281,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     })
     const view = new EditorView({ state, parent: containerRef.current })
     viewRef.current = view
+    onCursorRef.current(1, 1)
     // 可视视口变化（输入法弹起/收起、窗口尺寸变化、中文合成提交）→ 重定位补全浮层。
     // CodeMirror 默认只在 window resize 时重测，不感知 visualViewport
     let reopenTimer: ReturnType<typeof setTimeout> | undefined

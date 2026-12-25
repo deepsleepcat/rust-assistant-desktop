@@ -99,6 +99,22 @@ export const bilingualLabels = [ViewPlugin.fromClass(class {
   }
   destroy() { this.destroyed = true }
 }, { decorations: (plugin) => plugin.decorations }), EditorView.baseTheme({
-  '.cm-bilingual-key': { display: 'inline-block', position: 'relative', paddingTop: '1em', fontSize: '0.85em', lineHeight: '1.15' },
-  '.cm-bilingual-key::before': { content: 'attr(data-label)', position: 'absolute', top: '0', left: '0', fontSize: '1em', lineHeight: '1', color: 'var(--cm-label, var(--text-primary))', whiteSpace: 'nowrap', pointerEvents: 'none' },
+  '.cm-bilingual-key': {
+    '--cm-annotation-size': 'max(12px, .82em)',
+    display: 'inline-block',
+    position: 'relative',
+    paddingTop: 'calc(var(--cm-annotation-size) * 1.2 + 3px)',
+  },
+  '.cm-bilingual-key::before': {
+    content: 'attr(data-label)',
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    fontSize: 'var(--cm-annotation-size)',
+    fontWeight: '400',
+    lineHeight: '1.2',
+    color: 'var(--cm-label, var(--text-secondary))',
+    whiteSpace: 'nowrap',
+    pointerEvents: 'none',
+  },
 })]

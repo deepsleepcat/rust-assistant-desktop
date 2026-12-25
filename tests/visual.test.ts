@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { colorToRgba, findColors, parseColor } from '../src/features/editor/colorDecorations'
-import { scanSections, sectionFoldRanges } from '../src/features/editor/outline'
+import { scanSections, sectionAtLine, sectionFoldRanges } from '../src/features/editor/outline'
 import { isPreviewableImage } from '../src/utils/paths'
 
 describe('颜色解析', () => {
@@ -31,6 +31,15 @@ describe('Section 大纲与折叠', () => {
       { name: 'core', line: 1, from: 0 },
       { name: 'attack', line: 5, from: 25 },
     ])
+  })
+  it('按光标行定位当前节，重复的节名仍按位置区分', () => {
+    const sections = scanSections('# mod\n[core]\nname: x\n\n[attack]\n[core]\nname: y')
+    expect(sectionAtLine([], 1)).toBeUndefined()
+    expect(sectionAtLine(sections, 1)).toBeUndefined()
+    expect(sectionAtLine(sections, 2)).toBe(sections[0])
+    expect(sectionAtLine(sections, 4)).toBe(sections[0])
+    expect(sectionAtLine(sections, 5)).toBe(sections[1])
+    expect(sectionAtLine(sections, 7)).toBe(sections[2])
   })
   it('每个节生成折叠范围', () => {
     const ranges = sectionFoldRanges(text)

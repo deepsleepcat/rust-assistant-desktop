@@ -25,7 +25,7 @@ import { AudioViewer } from './AudioViewer'
 import { isPreviewableAudio, isPreviewableImage } from '../../utils/paths'
 import { normPath } from '../../stores/slices/projectSlice'
 import { formatIni } from './iniFormatter'
-import { scanSections } from './outline'
+import { scanSections, sectionAtLine } from './outline'
 import { OverflowToolbar, type ToolbarAction } from '../../components/OverflowToolbar'
 import { FloatingWindow } from '../../components/FloatingWindow'
 import { SplitHandle } from '../../components/SplitHandle'
@@ -255,7 +255,11 @@ function EditorTabChip({ tabId, active, onActivate }: { tabId: string; active: b
       >
         <FileTypeIcon name={tab.name} size={13} />
         <span className="tab-name">{tab.name}</span>
-        {tab.dirty && <span className="dirty-dot" title="有未保存的修改" />}
+        {tab.dirty ? (
+          <span className="dirty-dot" role="img" aria-label="有未保存的修改" title="有未保存的修改" />
+        ) : tab.pendingRepair && (
+          <span className="dirty-dot pending-repair" role="img" aria-label="有待保存的中文键修复" title="已修复中文键，保存后才会写入文件" />
+        )}
         <button className="icon-btn tab-close" onClick={handleClose} aria-label="关闭标签页">
           <IconClose size={12} />
         </button>
@@ -418,6 +422,11 @@ function EditorPane({
   // 大纲/格式化结果按内容缓存：光标移动等重渲染不再全量重算（大文件每键 O(全文) 会卡）
   const tabContent = tab?.content ?? ''
   const sections = useMemo(() => scanSections(tabContent), [tabContent])
+  const showMapViewer = tab && project && isMapFile(tab.path) && !mapEditMode
+  const showUnitForm = formMode && project && isUnitFile(tabContent)
+  const currentSectionLine = useWorkspaceStore((s) =>
+    outlineCollapsed || showMapViewer || showUnitForm ? undefined : sectionAtLine(sections, s.editorPos.line)?.line,
+  )
   const formatted = useMemo(() => formatIni(tabContent), [tabContent])
   // M36：TMX 解析必须使用当前编辑中的英文 XML。中文显示层仅供编辑器展示，
   // 这里用 tracker 精确回译，既保留未保存修改也不会把用户原有中文数据误改为英文。
@@ -574,39 +583,30 @@ function EditorPane({
   return (
     <div className="editor-workspace" id="editor-pane" role="tabpanel">
       <div className="editor-head">
-        {/* 完整路径已挪到状态栏左侧；顶行只承载外部修改/未保存等状态提示，无提示时不占一行 */}
-        {(tab.externalChanged || tab.dirty || tab.pendingRepair) && (
-        <div className="editor-head-row top">
-          {tab.externalChanged && (
-            <>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>⚠ 文件已被外部修改</span>
-              <button
-                className="btn"
-                title="丢弃本地修改，重新读取磁盘上的最新内容"
-                onClick={() => {
-                  // 有未保存修改时先确认，避免误丢编辑
-                  if (tab.dirty) setReloadConfirm(true)
-                  else void useWorkspaceStore.getState().reloadTab(tab.id)
-                }}
-              >
-                重新加载
-              </button>
-              <button
-                className="btn"
-                title="用编辑器当前内容覆盖磁盘（外部修改会丢失）"
-                onClick={() => setForceSaveConfirm(true)}
-              >
-                覆盖保存
-              </button>
-            </>
-          )}
-          {tab.dirty && <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>● 未保存</span>}
-          {tab.pendingRepair && !tab.dirty && (
-            <span style={{ color: 'var(--warn, #d99014)', fontSize: 12 }} title="打开时已在内存中恢复中文键；保存时写回英文到磁盘">
-              ◐ 待写回修复
+        {tab.externalChanged && (
+          <div className="editor-head-row editor-conflict">
+            <span className="editor-conflict-message" role="status">
+              <AppIcon name="warn" size={14} />
+              文件已被外部修改
             </span>
-          )}
-        </div>
+            <button
+              className="btn"
+              title="丢弃本地修改，重新读取磁盘上的最新内容"
+              onClick={() => {
+                if (tab.dirty) setReloadConfirm(true)
+                else void useWorkspaceStore.getState().reloadTab(tab.id)
+              }}
+            >
+              重新加载
+            </button>
+            <button
+              className="btn"
+              title="用编辑器当前内容覆盖磁盘（外部修改会丢失）"
+              onClick={() => setForceSaveConfirm(true)}
+            >
+              覆盖保存
+            </button>
+          </div>
         )}
         <div className="editor-head-row actions">
           <OverflowToolbar actions={actions} />
@@ -615,11 +615,14 @@ function EditorPane({
       {/* 新版本首次进入代码区：浅色白底上系统指针可能看不清，引导一次（记录版本后不再出现） */}
       <PointerVisibilityHint />
       {!outlineCollapsed && sections.length > 0 && (
-        <div className="editor-outline" style={{ height: liveOutlineH ?? outlineHeight }}>
+        <nav className="editor-outline" aria-label="文件大纲" style={{ height: liveOutlineH ?? outlineHeight }}>
           {sections.map((section) => (
             <button
               key={`${section.line}-${section.name}`}
+              type="button"
               className="editor-outline-item"
+              aria-current={section.line === currentSectionLine ? 'location' : undefined}
+              title={`[${section.name}]`}
               onClick={() => {
                 // 大纲跳转：更新状态栏位置 + 触发编辑器滚动定位（seq 递增保证重复点击同节也生效）
                 setEditorPos({ line: section.line, col: 1 })
@@ -629,7 +632,7 @@ function EditorPane({
               <span>[{section.name}]</span><small>第 {section.line} 行</small>
             </button>
           ))}
-        </div>
+        </nav>
       )}
       {!outlineCollapsed && sections.length > 0 && (
         <SplitHandle
@@ -676,7 +679,7 @@ function EditorPane({
           ) : (
             <MapViewer path={tab.path} rootPath={project.rootPath} content={mapContent} initialCamera={mapCamera} onCameraChange={onMapCameraChange} />
           )
-        ) : formMode && isUnitFile(tab.content) && project ? (
+        ) : showUnitForm ? (
           <UnitFormPanel tab={tab} rootPath={project.rootPath} />
         ) : (
         <EditorMirror
