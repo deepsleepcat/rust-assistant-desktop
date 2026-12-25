@@ -239,6 +239,75 @@ body.ra-compact .community-account-btn span { display: none; }
 .recent-card:hover { border-color: var(--accent); background: var(--accent-soft); }
 .editor-workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--editor); }
 .editor-body { flex: 1; min-height: 0; display: flex; }
+.editor-code { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.editor-code-host { flex: 1; min-height: 0; overflow: hidden; }
+.editor-diagnostic-bar {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 2px var(--sp-2);
+  border-top: .5px solid var(--divider);
+  color: var(--text-secondary);
+  font: 12px/1.35 var(--font-ui);
+}
+.editor-diagnostic-pending { padding-inline: var(--sp-2); }
+.editor-diagnostic-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-2);
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.editor-diagnostic-summary > span { white-space: nowrap; }
+.editor-diagnostic-summary:hover { background: var(--surface-hover); color: var(--text-primary); }
+.editor-diagnostic-summary .diagnostic-error { color: var(--danger); }
+.editor-diagnostic-summary .diagnostic-warning { color: var(--warning); }
+.editor-code .cm-editor .cm-panels-bottom:has(> .cm-panel-lint) {
+  border-top: .5px solid var(--divider);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+.editor-code .cm-editor .cm-panel.cm-panel-lint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  font: 12px/1.5 var(--font-ui);
+}
+.editor-code .cm-editor .cm-panel-lint ul { max-height: min(180px, 28vh); padding: 2px; }
+.editor-code .cm-editor .cm-panel-lint :focus-visible { outline: .5px solid var(--accent); outline-offset: -1px; box-shadow: none; }
+.editor-code .cm-editor .cm-panel-lint ul .cm-diagnostic {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
+}
+.editor-code .cm-editor .cm-panel-lint .cm-diagnostic[aria-selected],
+.editor-code .cm-editor .cm-panel-lint ul:focus .cm-diagnostic[aria-selected] { background: var(--accent-soft); color: var(--text-primary); }
+.editor-code .cm-editor .cm-panel-lint .cm-diagnostic:not([aria-selected]):hover { background: var(--surface-hover); }
+.editor-code .cm-editor .cm-panel-lint .cm-diagnostic-error::before { content: '错误'; color: var(--danger); margin-inline-end: var(--sp-2); }
+.editor-code .cm-editor .cm-panel-lint .cm-diagnostic-warning::before { content: '警告'; color: var(--warning); margin-inline-end: var(--sp-2); }
+.editor-code .cm-editor .cm-panel-lint [name='close'] {
+  position: static;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  font-size: 16px;
+  cursor: pointer;
+}
+.editor-code .cm-editor .cm-panel-lint [name='close']:hover { background: var(--surface-hover); color: var(--text-primary); }
 .editor-gutter { min-width: 48px; padding: 9px 12px 9px 0; overflow: hidden; border-right: 1px solid var(--divider); background: var(--surface-1); color: var(--text-muted); text-align: right; font: 12px/1.6 var(--font-mono); white-space: pre; }
 .editor-textarea { flex: 1; min-width: 0; resize: none; padding: 9px 14px; border: 0; outline: 0; background: var(--editor); color: var(--text-primary); font: var(--font-size, 14px)/1.6 var(--font-mono); white-space: pre; overflow: auto; user-select: text; tab-size: 4; }
 .editor-textarea:focus { box-shadow: inset 2px 0 var(--accent); }

@@ -1,6 +1,21 @@
+import { setDiagnostics } from '@codemirror/lint'
+import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
+import { readEditorDiagnosticCounts } from '../src/features/editor/EditorMirror'
 import { lintIniText, semanticInputContent, stripInlineComment, validateValue } from '../src/features/editor/rustLint'
 import type { ValueTypeInfo } from '../src/services/codeData'
+
+it('编辑器按级别计数，同一位置的多条问题各算一条，检查清空后归零', () => {
+  const state = EditorState.create({ doc: '[core]' })
+  const reported = state.update(setDiagnostics(state, [
+    { from: 0, to: 6, severity: 'error', message: '错误' },
+    { from: 0, to: 6, severity: 'warning', message: '警告' },
+    { from: 2, to: 4, severity: 'info', message: '说明' },
+    { from: 0, to: 6, severity: 'hint', message: '提示' },
+  ])).state
+  expect(readEditorDiagnosticCounts(reported)).toEqual({ error: 1, warning: 1, other: 2 })
+  expect(readEditorDiagnosticCounts(reported.update(setDiagnostics(reported, [])).state)).toEqual({ error: 0, warning: 0, other: 0 })
+})
 
 /** 测试用最小数据源 */
 const TYPE_RULES: Record<string, ValueTypeInfo> = {

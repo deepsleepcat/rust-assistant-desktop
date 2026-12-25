@@ -699,6 +699,7 @@ function EditorPane({
           rootPath={project?.rootPath}
           semanticCheckers={semanticCheckers}
           targetVersionName={targetVersionName}
+          fileName={tab.path}
         />
         )}
       </div>

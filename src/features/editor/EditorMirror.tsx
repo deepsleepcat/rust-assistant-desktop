@@ -4,7 +4,8 @@
  * - 黑白专业主题，背景透明（配合 has-backdrop 半透明面板）
  * - Ctrl+S 保存回调
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { AppIcon } from '../../components/AppIcon'
 import { Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, repositionTooltips, tooltips } from '@codemirror/view'
 import { defaultKeymap, indentWithTab } from '@codemirror/commands'
@@ -17,7 +18,7 @@ import { rustDoubleClickHelp, rustHoverExtension } from './rustHover'
 import { bilingualLabels } from './bilingualLabels'
 import { rustCompletionSource, setCompletionChineseMode, setCompletionTracker } from './completion'
 import { foldGutter, foldKeymap } from '@codemirror/language'
-import { lintGutter, lintKeymap } from '@codemirror/lint'
+import { diagnosticCount, forEachDiagnostic, lintGutter, lintKeymap, openLintPanel, setDiagnosticsEffect } from '@codemirror/lint'
 import { colorDecorationExtension } from './colorDecorationsExtension'
 import { rustSectionFolding } from './sectionFolding'
 import { rustLintExtension } from './rustLint'
@@ -186,7 +187,17 @@ const editorTheme = EditorView.theme({
   },
 })
 
+export function readEditorDiagnosticCounts(state: EditorState) {
+  const counts = { error: 0, warning: 0, other: 0 }
+  forEachDiagnostic(state, ({ severity }) => {
+    counts[severity === 'error' || severity === 'warning' ? severity : 'other']++
+  })
+  return counts
+}
+
 export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo, fontFamily, fontSize, editorColors, chineseMode = false, translationMap, jumpTo, onJumpDone, rootPath, semanticCheckers, targetVersionName, fileName }: EditorMirrorProps) {
+  const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readEditorDiagnosticCounts> | null>(null)
+  const reportDiagnostics = /\.(ini|template)$/i.test(fileName ?? '')
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
@@ -233,6 +244,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
         lineNumbers(),
         foldGutter(),
         lintGutter(),
+        EditorState.phrases.of({ Diagnostics: '当前文件的问题', 'No diagnostics': '未发现问题', close: '关闭' }),
         rustSectionFolding,
         colorDecorationExtension,
         highlightActiveLine(),
@@ -307,6 +319,13 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
             const pos = update.state.selection.main.head
             const line = update.state.doc.lineAt(pos)
             onCursorRef.current(line.number, pos - line.from + 1)
+          }
+          if (reportDiagnostics && (
+            update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect))) ||
+            (update.docChanged && diagnosticCount(update.startState) !== diagnosticCount(update.state))
+          )) {
+            const counts = readEditorDiagnosticCounts(update.state)
+            setDiagnostics((previous) => previous?.error === counts.error && previous.warning === counts.warning && previous.other === counts.other ? previous : counts)
           }
         }),
         editorTheme,
@@ -435,21 +454,37 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
 
   const monoFont = fontFamily === 'harmony' ? 'var(--font-ui)' : fontFamily === 'kaiti' ? 'KaiTi, "楷体", serif' : 'var(--font-mono)'
   return (
-    <div
-      ref={containerRef}
-      style={
-        {
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-          '--font-size': `${fontSize}px`,
-          '--mono-active': monoFont,
-          // 变量仅作用于本编辑器；清除覆盖后恢复 tokens.css 的深浅主题色。
-          ...Object.fromEntries(EDITOR_COLOR_OPTIONS.flatMap(({ key, cssVariable }) =>
-            editorColors?.[key] ? [[cssVariable, editorColors[key]]] : [],
-          )),
-        } as React.CSSProperties
-      }
-    />
+    <div className="editor-code">
+      <div
+        className="editor-code-host"
+        ref={containerRef}
+        style={
+          {
+            '--font-size': `${fontSize}px`,
+            '--mono-active': monoFont,
+            ...Object.fromEntries(EDITOR_COLOR_OPTIONS.flatMap(({ key, cssVariable }) =>
+              editorColors?.[key] ? [[cssVariable, editorColors[key]]] : [],
+            )),
+          } as React.CSSProperties
+        }
+      />
+      {reportDiagnostics && (
+        <div className="editor-diagnostic-bar">
+          {diagnostics ? (
+            <button
+              type="button"
+              className="editor-diagnostic-summary"
+              title="打开当前文件的问题列表 (Ctrl+Shift+M)"
+              onClick={() => { if (viewRef.current) openLintPanel(viewRef.current) }}
+            >
+              <AppIcon name="document" size={14} />
+              <span className={diagnostics.error ? 'diagnostic-error' : undefined}>错误 {diagnostics.error}</span>
+              <span className={diagnostics.warning ? 'diagnostic-warning' : undefined}>警告 {diagnostics.warning}</span>
+              {diagnostics.other > 0 && <span>提示 {diagnostics.other}</span>}
+            </button>
+          ) : <span className="editor-diagnostic-pending">正在检查…</span>}
+        </div>
+      )}
+    </div>
   )
 }
