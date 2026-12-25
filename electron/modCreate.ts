@@ -93,7 +93,7 @@ export async function createMod(projectRoot: string, params: CreateModParams): P
   // M1：链接逃逸校验（music/ 目录可能是指向外部的 junction，转码输出不能写穿）
   await assertNoLinkEscape(root, modInfo)
   if (!(await exists(modInfo))) {
-    await fs.writeFile(modInfo, buildModInfo(params), 'utf8')
+    await fs.writeFile(modInfo, buildModInfo(params), { encoding: 'utf8', flag: 'wx' })
     created.push('mod-info.txt')
   }
 

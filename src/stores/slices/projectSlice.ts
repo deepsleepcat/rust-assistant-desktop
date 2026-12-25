@@ -9,7 +9,7 @@
  */
 import type { StoreApi } from 'zustand'
 import type { ProjectInfo } from '../../types/domain'
-import type { ModImportKind } from '../../types/bridge'
+import type { ModCreateInput, ModImportKind } from '../../types/bridge'
 import type { WorkspaceStore } from '../types'
 import { sanitizeSettings } from '../../utils/settings'
 import { resetProjectWorkspaceState, type ProjectSliceDeps } from './projectShared'
@@ -81,6 +81,33 @@ function createProjectActions(ctx: {
     },
 
     /** 打开应用内导入类型选择框；实际磁盘选择由 startModImport 在用户选定来源后执行。 */
+    async startModCreate(params: ModCreateInput) {
+      let created = false
+      const switched = await get().confirmDirtySwitch(async () => {
+        const result = await deps.bridge.mod.createProject(params)
+        if (!result) return
+        const project: ProjectInfo = {
+          id: crypto.randomUUID(),
+          name: result.name,
+          rootPath: result.rootPath,
+          createdAt: Date.now(),
+          lastOpenedAt: Date.now(),
+        }
+        historyByTab.clear()
+        set({
+          ...resetProjectWorkspaceState(),
+          projects: [project, ...get().projects.filter((p) => p.rootPath !== project.rootPath)],
+          activeProjectId: project.id,
+        })
+        get().setActiveSurface('editor')
+        await get().refreshTree()
+        deps.persist()
+        get().notify(result.musicFailed.length ? `模组已创建，${result.musicFailed.length} 首音乐转换失败` : '模组已创建')
+        created = true
+      })
+      return switched && created
+    },
+
     async importModProject() {
       set({ modDialog: 'import' })
     },

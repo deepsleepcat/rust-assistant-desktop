@@ -31,6 +31,8 @@ function ModDialogContent() {
   const kind = useWorkspaceStore((s) => s.modDialog)
   const setModDialog = useWorkspaceStore((s) => s.setModDialog)
   const createModProject = useWorkspaceStore((s) => s.createModProject)
+  const startModCreate = useWorkspaceStore((s) => s.startModCreate)
+  const rootPath = useWorkspaceStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.rootPath)
   const createUnitFile = useWorkspaceStore((s) => s.createUnitFile)
   const startModImport = useWorkspaceStore((s) => s.startModImport)
   const checkResult = useWorkspaceStore((s) => s.modCheckResult)
@@ -73,5 +75,11 @@ function ModDialogContent() {
     return <ImportModModal onClose={() => setModDialog(null)} onSelect={startModImport} />
   }
 
-  return <CreateModModal onClose={() => setModDialog(null)} onSubmit={createModProject} />
+  if (kind === 'newMod') {
+    return <CreateModModal key="newMod" rootPath={null} onClose={() => setModDialog(null)} onSubmit={startModCreate} />
+  }
+  if (kind === 'createMod' && rootPath) {
+    return <CreateModModal key={rootPath} rootPath={rootPath} onClose={() => setModDialog(null)} onSubmit={createModProject} />
+  }
+  return null
 }

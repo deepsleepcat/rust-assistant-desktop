@@ -321,6 +321,9 @@ function WelcomeView() {
           <span>{welcomeGreeting()}</span>
         </h1>
         <div className="welcome-actions">
+          <button className="btn primary" onClick={() => useWorkspaceStore.getState().setModDialog('newMod')}>
+            新建模组
+          </button>
           <button className="btn" onClick={() => void importModProject()}>
             导入模组
           </button>

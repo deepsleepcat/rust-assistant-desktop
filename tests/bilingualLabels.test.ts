@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { EditorState } from '@codemirror/state'
+import { gutterLineClass } from '@codemirror/view'
 import { bilingualLabelForLine, bilingualLabelsForLine, bilingualLabels } from '../src/features/editor/bilingualLabels'
 import { loadCodeData, reloadCodeData } from '../src/services/codeData'
 import { createWorkspaceStore } from '../src/stores/workspace'
@@ -31,6 +32,19 @@ describe('display-only bilingual fields', () => {
     const source = '[core]\nname: 用户名\nimage: folder/name.png\n@global customVariable: 2\n# name: 注释'
     const state = EditorState.create({ doc: source, extensions: bilingualLabels })
     expect(state.doc.toString()).toBe(source)
+  })
+  it('marks only translated lines for gutter alignment and updates after edits', () => {
+    let state = EditorState.create({ doc: '[attack]\ncanAttack:true\n# no translation', extensions: bilingualLabels })
+    const translatedLines = () => state.facet(gutterLineClass).flatMap((ranges) => {
+      const lines: number[] = []
+      ranges.between(0, state.doc.length, (from) => { lines.push(state.doc.lineAt(from).number) })
+      return lines
+    })
+    expect(translatedLines()).toEqual([1, 2])
+
+    const line = state.doc.line(2)
+    state = state.update({ changes: { from: line.from, to: line.to, insert: 'unknownKey: value' } }).state
+    expect(translatedLines()).toEqual([1])
   })
   it('labels the complete logic value from the reported mod, including calls without parentheses', () => {
     const line = 'autoTrigger:if self.isControlledByAI'

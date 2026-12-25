@@ -402,6 +402,10 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     }))) })
   }, [keyboardShortcuts])
 
+  useEffect(() => {
+    viewRef.current?.requestMeasure()
+  }, [fontFamily, fontSize])
+
   // 语义 lint 配置变化（检查器开关/项目根/目标版本/文件名）→ 热替换槽位（不重建编辑器）
   useEffect(() => {
     const view = viewRef.current

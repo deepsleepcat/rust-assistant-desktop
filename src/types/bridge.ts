@@ -301,6 +301,18 @@ export interface AuthApi {
   logout(): Promise<CommunityAuthStatus>
 }
 
+export interface ModCreateInput {
+  name?: string
+  title: string
+  description?: string
+  author?: string
+  version?: string
+  thumbnail?: string
+  musicFiles?: string[]
+  musicExclusive?: boolean
+  updateUrl?: string
+}
+
 export interface BridgeApi {
   platform: string
   windowControl?(action: 'minimize' | 'maximize' | 'close'): void
@@ -382,7 +394,9 @@ export interface BridgeApi {
     rollback(): Promise<{ ok: boolean; version?: string; error?: string }>
   }
   /** M5 模组工具 */
-  mod: {    create(rootPath: string, params: { name?: string; title: string; description?: string; author?: string; version?: string; thumbnail?: string; musicFiles?: string[]; musicExclusive?: boolean; updateUrl?: string }): Promise<{ files: string[]; musicFailed?: string[] }>
+  mod: {
+    create(rootPath: string, params: ModCreateInput): Promise<{ files: string[]; musicFailed?: string[] }>
+    createProject(params: ModCreateInput): Promise<{ rootPath: string; name: string; musicFailed: string[] } | null>
     /** M6.5 选择背景音乐（多选，返回绝对路径列表；取消返回空数组） */
     chooseMusic(): Promise<string[]>
     /** 导入模组：文件夹直接注册，rwmod/zip 自动解压；取消返回 null */

@@ -122,6 +122,7 @@ export function ProjectPanel() {
           value={settings.fileSort}
           onChange={(e) => updateSettings({ fileSort: e.target.value as FileSort })}
           title="文件树排序"
+          aria-label="文件树排序"
         >
           <option value="name">名称</option>
           <option value="type">类型</option>
@@ -152,7 +153,8 @@ export function ProjectPanel() {
           {modMenu && createPortal(
             <>
               <div className="mod-tools-menu project-tools-popover" aria-label="模组工具箱" style={{ left: modMenuPosition.left, top: modMenuPosition.top, maxHeight: `calc(100vh - ${modMenuPosition.top + 8}px)` }}>
-                <button onClick={() => { setModDialog('createMod'); setModMenu(false) }}><BilingualLabel zh="模组自述文件" en="Mod information" /></button>
+                <button onClick={() => { setModDialog('newMod'); setModMenu(false) }}><BilingualLabel zh="新建模组" en="New mod" /></button>
+                <button disabled={!project} onClick={() => { setModDialog('createMod'); setModMenu(false) }}><BilingualLabel zh="模组自述文件" en="Mod information" /></button>
                 <button onClick={() => { setModMenu(false); useWorkspaceStore.getState().setUnitLibraryOpen(true) }}><BilingualLabel zh="单位库" en="Unit library" /></button>
                 <button onClick={() => { setModDialog('createUnit'); setModMenu(false) }}><BilingualLabel zh="新建单位" en="New unit" /></button>
                 <button className="mod-action-import" onClick={() => { setModMenu(false); void importModProject() }}><BilingualLabel zh="导入模组" en="Import mod" /></button>
@@ -175,6 +177,7 @@ export function ProjectPanel() {
         <div className="empty-state project-empty-state">
           <AppIcon name="folder" size={28} />
           <div>还没有项目</div>
+          <button className="btn primary" onClick={() => setModDialog('newMod')}>新建模组</button>
           <button className="btn" onClick={() => void importModProject()}>
             导入模组
           </button>

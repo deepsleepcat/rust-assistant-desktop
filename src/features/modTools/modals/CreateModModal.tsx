@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../../stores/workspace'
 import { AppIcon } from '../../../components/AppIcon'
 import { useEscapeHandler } from '../../../utils/modalStack'
 import { getBridge } from '../../../services/bridge'
+import type { ModCreateInput } from '../../../types/bridge'
 
 /** 编辑模式的回填数据（来自 mod:readModInfo） */
 export interface ModInfoEditorData {
@@ -27,8 +28,16 @@ export interface ModInfoEditorData {
   updateUrl?: string
 }
 
-export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (p: { title: string; description?: string; author?: string; version?: string; musicFiles?: string[]; musicExclusive?: boolean; updateUrl?: string }) => void }) {
+export function CreateModModal({ rootPath, onClose, onSubmit }: {
+  rootPath: string | null
+  onClose: () => void
+  onSubmit: (params: ModCreateInput) => Promise<boolean | void>
+}) {
+  const newProject = rootPath === null
   const [title, setTitle] = useState('')
+  const [folderName, setFolderName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [description, setDescription] = useState('')
   const [author, setAuthor] = useState('')
   const [version, setVersion] = useState('1.0')
@@ -37,20 +46,17 @@ export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onS
   // M6.5 背景音乐：源文件绝对路径列表 + 独占播放开关
   const [musicFiles, setMusicFiles] = useState<string[]>([])
   const [musicExclusive, setMusicExclusive] = useState(true)
-  // M7 编辑模式：已有 mod-info.txt 时回填，保存走覆盖式写回。
-  // 初始即 'loading'：读取完成前不渲染表单、提交按钮禁用（此前从 null 起步，
-  // 'loading' 分支永不成立，读取期间快速点击会误走创建分支）
-  const [existing, setExisting] = useState<ModInfoEditorData | null | 'loading'>('loading')
+  const [existing, setExisting] = useState<ModInfoEditorData | null>(null)
+  const [loading, setLoading] = useState(!newProject)
+  const close = () => { if (!busy) onClose() }
 
-  useEscapeHandler(onClose)
+  useEscapeHandler(close)
 
-  // 打开时读取已有自述文件（存在则进入编辑模式）
   useEffect(() => {
+    if (!rootPath) return
     let alive = true
-    const project = useWorkspaceStore.getState().projects.find((p) => p.id === useWorkspaceStore.getState().activeProjectId)
-    if (!project) return
     void getBridge()
-      .mod.readModInfo(project.rootPath)
+      .mod.readModInfo(rootPath)
       .then((info) => {
         if (!alive) return
         if (info) {
@@ -61,14 +67,14 @@ export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onS
           setVersion(info.version ?? '1.0')
           setUpdateUrl(info.updateUrl ?? '')
           setMusicExclusive(info.musicExclusive)
-          // 已存在的 music/ 文件作为只读展示（源路径不可反推，仅展示）
-        } else {
-          setExisting(null)
         }
       })
-      .catch(() => alive && setExisting(null))
+      .catch((error: unknown) => {
+        if (alive) setLoadError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [])
+  }, [rootPath])
 
   const chooseMusic = async () => {
     try {
@@ -79,9 +85,8 @@ export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onS
     }
   }
 
-  const submit = () => {
-    if (!title.trim()) return
-    if (existing === 'loading') return // 加载中不允许提交
+  const submit = async () => {
+    if (!title.trim() || loading || loadError || busy) return
     // 更新链接校验：为空或合法 http(s) 链接（不符合就拦截并提示，避免写入脏数据）
     if (updateUrl.trim() && !/^https?:\/\/\S+$/i.test(updateUrl.trim())) {
       useWorkspaceStore.getState().notify('更新链接需以 http:// 或 https:// 开头')
@@ -108,38 +113,48 @@ export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onS
       onClose()
       return
     }
-    onSubmit({
-      title: title.trim(),
-      description: description.trim() || undefined,
-      author: author.trim() || undefined,
-      version: version.trim() || undefined,
-      musicFiles: musicFiles.length > 0 ? musicFiles : undefined,
-      musicExclusive: musicFiles.length > 0 ? musicExclusive : undefined,
-      updateUrl: updateUrl.trim() || undefined,
-    })
-    onClose()
+    setBusy(true)
+    try {
+      const created = await onSubmit({
+        name: newProject ? folderName.trim() || undefined : undefined,
+        title: title.trim(),
+        description: description.trim() || undefined,
+        author: author.trim() || undefined,
+        version: version.trim() || undefined,
+        musicFiles: musicFiles.length > 0 ? musicFiles : undefined,
+        musicExclusive: musicFiles.length > 0 ? musicExclusive : undefined,
+        updateUrl: updateUrl.trim() || undefined,
+      })
+      if (created !== false) onClose()
+    } finally {
+      setBusy(false)
+    }
   }
 
+  const heading = newProject ? '新建模组' : loading || loadError ? '模组自述文件' : existing ? '编辑模组自述文件' : '创建模组自述文件'
   const musicNames = musicFiles.map((f) => f.split(/[\\/]/).pop() ?? f)
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-card confirm-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">{existing === 'loading' ? '模组自述文件' : existing ? '编辑模组自述文件' : '创建模组自述文件'}</div>
-        <div className="modal-body mod-form">
-          {existing === 'loading' ? (
+    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal-card confirm-card" role="dialog" aria-modal="true" aria-label={heading}>
+        <div className="modal-header">{heading}</div>
+        <div className="modal-body mod-form" inert={busy}>
+          {loading ? (
             <p className="mod-tip">正在读取 mod-info.txt…</p>
+          ) : loadError ? (
+            <p className="mod-tip" role="alert">无法读取模组自述文件：{loadError}</p>
           ) : (
           <>
-          <p className="mod-tip">
-            {existing
-              ? '已检测到 mod-info.txt，保存将覆盖原内容（游戏内显示的模组标题与信息）。'
-              : '模组自述文件（mod-info.txt）用于描述模组信息，游戏会读取它显示模组标题。已存在时不会覆盖。'}
-          </p>
           <label className="mod-field">
             <span>模组标题（游戏内显示）<em>*</em></span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="如 我的模组" autoFocus />
           </label>
+          {newProject && (
+            <label className="mod-field">
+              <span>文件夹名（可选）</span>
+              <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="默认使用模组标题" />
+            </label>
+          )}
           <label className="mod-field">
             <span>描述（可选）</span>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} placeholder="模组介绍，将写入 mod-info.txt" />
@@ -217,14 +232,14 @@ export function CreateModModal({ onClose, onSubmit }: { onClose: () => void; onS
               </button>
             </div>
           )}
-          <p className="mod-tip">{existing ? '保存将覆盖 mod-info.txt，音乐/地图清单来自 music/ 与 maps/ 目录。' : '将在项目根目录生成 mod-info.txt（模组自述文件），不创建示例单位。'}</p>
+          <p className="mod-tip">{newProject ? '会在所选位置新建模组文件夹，不覆盖同名文件夹。' : existing ? '保存将覆盖 mod-info.txt，音乐和地图文件不会改动。' : '将在当前项目内创建 mod-info.txt。'}</p>
           </>
           )}
         </div>
         <div className="modal-footer">
-          <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn primary" disabled={existing === 'loading' || !title.trim()} onClick={submit}>
-            {existing === 'loading' ? '读取中…' : existing ? '保存修改' : '创建自述文件'}
+          <button className="btn" disabled={busy} onClick={close}>取消</button>
+          <button className="btn primary" disabled={busy || loading || Boolean(loadError) || !title.trim()} onClick={() => void submit()}>
+            {loading ? '读取中…' : busy ? '处理中…' : newProject ? '选择位置并创建' : existing ? '保存修改' : '创建自述文件'}
           </button>
         </div>
       </div>

@@ -5,6 +5,14 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
 
+export function assertValidName(name: string, what: string): void {
+  if (typeof name !== 'string' || !name.trim() || name === '.' || name === '..') throw new Error(`无效的${what}名`)
+  // eslint-disable-next-line no-control-regex -- 控制字符在文件名里不可见且易被滥用，必须拒绝
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(name)) throw new Error(`${what}名包含非法字符（< > : " / \\ | ? *）`)
+  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\s*(\.|$)/i.test(name)) throw new Error(`「${name}」是系统保留名，无法使用`)
+  if (/[. ]$/.test(name)) throw new Error(`${what}名不能以点或空格结尾`)
+}
+
 /**
  * 跨平台绝对路径检测：path.isAbsolute 只识别当前平台的原生绝对路径，
  * 在非 Windows 上对 C:/evil.png、\\server\share\file 等完全无感。
