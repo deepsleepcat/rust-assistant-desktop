@@ -92,32 +92,57 @@ const editorTheme = EditorView.theme({
     // 与紧凑抽屉(z90)、mod-tools 菜单(z60)，低于全局弹窗(z200)
     zIndex: 95,
   },
-  // M34：候选过多时在提示框内滚动，避免撑出编辑器/视口被裁切；
-  // 宽度贴着可用视口约束（补全候选行可能很长）。
-  // 注意：ul 选择器必须带 .cm-tooltip 前缀与 CodeMirror baseTheme 同级
-  // specificity（.ͼb .cm-tooltip.cm-tooltip-autocomplete > ul），否则被
-  // baseTheme 的 max-height:10em 覆盖，高度限制不生效
   '.cm-tooltip-autocomplete': {
-    maxHeight: 'min(340px, 55vh)',
-    maxWidth: 'min(560px, calc(100vw - 24px))',
+    maxWidth: 'min(480px, calc(100vw - 24px))',
     display: 'flex',
     flexDirection: 'column',
   },
+  '&.cm-ime-composing .cm-tooltip-autocomplete': { visibility: 'hidden' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
-    overflowY: 'auto',
-    maxHeight: 'min(300px, 48vh)',
+    overflow: 'hidden auto',
+    minWidth: 'min(248px, calc(100vw - 26px))',
     maxWidth: '100%',
+    maxHeight: 'min(300px, 48vh)',
+    padding: 'var(--sp-1)',
+    fontFamily: 'var(--font-mono)',
   },
-  '.cm-tooltip-autocomplete > ul li': {
-    overflowX: 'hidden',
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+    display: 'grid',
+    gridTemplateColumns: '1em minmax(0, 1fr)',
+    alignItems: 'center',
+    gap: 'var(--sp-2)',
+    padding: 'var(--sp-1) var(--sp-2)',
+    borderRadius: 'var(--radius-sm)',
+    lineHeight: '1.35',
+  },
+  '.cm-tooltip-autocomplete .cm-completionIcon': { width: 'auto', padding: 0 },
+  '.cm-tooltip-autocomplete .cm-completionLabel, .cm-tooltip-autocomplete .cm-completionDetail': { display: 'none' },
+  '.cm-completion-content': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    alignItems: 'center',
+    gap: 'var(--sp-3)',
+    minWidth: 0,
+  },
+  '.cm-completion-content:has(> .cm-completion-description)': {
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)',
+  },
+  '.cm-bilingual-option': { display: 'grid', minWidth: 0 },
+  '.cm-bilingual-option > *, .cm-completion-description': {
+    overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  '.cm-completionLabel': { display: 'none' },
-  '.cm-bilingual-option': { display: 'inline-flex', flexDirection: 'column', lineHeight: '1.35', whiteSpace: 'normal', verticalAlign: 'middle' },
-  '.cm-bilingual-option small': { fontSize: '0.8em', color: 'var(--text-secondary)' },
+  '.cm-bilingual-option:has(> small) > span': { fontFamily: 'var(--font-ui)', fontWeight: '550' },
+  '.cm-bilingual-option small, .cm-completion-description': {
+    fontSize: 'max(12px, .86em)',
+    color: 'var(--text-secondary)',
+  },
+  '.cm-completion-description': { fontFamily: 'var(--font-ui)' },
+  '.cm-tooltip-autocomplete > ul > li:not([aria-selected]):hover': { backgroundColor: 'var(--surface-hover)' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--surface-hover)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 16%, var(--surface-0))',
+    boxShadow: 'inset 2px 0 var(--accent)',
     color: 'var(--text-primary)',
   },
   '.cm-search': {
@@ -219,36 +244,44 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
         rustHoverExtension,
         rustDoubleClickHelp,
         bilingualLabels,
-        // aboveCursor：补全框显示在光标上方——中文输入时系统输入法候选窗
-        // 在光标正下方，框在下方会被完全挡住（表现为「中文补全不可用」；
-        // 空间不足时 CodeMirror 会自动翻回下方，不丢失候选）
         autocompletion({ override: [rustCompletionSource], activateOnTyping: true, aboveCursor: true,
           addToOptions: [{ position: 50, render: (completion) => {
             const dom = document.createElement('span')
-            dom.className = 'cm-bilingual-option'
+            dom.className = 'cm-completion-content'
+            dom.title = completion.detail ? `${completion.label}\n${completion.detail}` : completion.label
+            const label = document.createElement('span')
+            label.className = 'cm-bilingual-option'
             const [code, ...translation] = completion.label.split(' · ')
             const primary = document.createElement('span')
             primary.textContent = translation.length ? translation.join(' · ') : code
-            dom.append(primary)
+            label.append(primary)
             if (translation.length) {
               const secondary = document.createElement('small')
               secondary.textContent = code
-              dom.append(secondary)
+              label.append(secondary)
+            }
+            dom.append(label)
+            if (completion.detail) {
+              const detail = document.createElement('span')
+              detail.className = 'cm-completion-description'
+              detail.textContent = completion.detail
+              dom.append(detail)
             }
             return dom
           } }],
         }),
         tooltips({
-          // 输入法弹起时可视视口底部上移：补全空间按 visualViewport 计算，
-          // 候选才会在键盘上方翻转/压缩而不是落在软键盘下面
-          // （默认按 documentElement 布局视口计算，看不到键盘顶部）。
-          // 桌面 Electron 的 visualViewport 与布局视口一致，行为不变。
-          tooltipSpace: (_view) => {
+          tooltipSpace: (view) => {
             const vv = window.visualViewport
-            if (vv && vv.height > 0) {
-              return { top: vv.offsetTop, left: vv.offsetLeft, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height }
+            const space = vv && vv.height > 0
+              ? { top: vv.offsetTop, left: vv.offsetLeft, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height }
+              : { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight }
+            if (view.dom.querySelector('.cm-tooltip-autocomplete')) {
+              const { top, bottom } = view.scrollDOM.getBoundingClientRect()
+              space.top = Math.max(space.top, top)
+              space.bottom = Math.min(space.bottom, bottom)
             }
-            return { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight }
+            return space
           },
         }),
         search({ top: true }),
@@ -290,9 +323,11 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     // 每次关掉候选都会被 compositionend 重新弹出来，无法主动关闭）
     let suppressReopenUntil = 0
     const onCompositionStart = () => {
+      view.dom.classList.add('cm-ime-composing')
       compositionStartDoc = view.state.doc.toString()
     }
     const onCompositionEnd = () => {
+      view.dom.classList.remove('cm-ime-composing')
       repositionTooltips(view)
       const startedDoc = compositionStartDoc
       compositionStartDoc = null
