@@ -10,7 +10,6 @@ interface WorkbenchLayoutProps {
   mode: LayoutMode
   left: ReactNode
   editor: ReactNode
-  /** 编辑器右侧面板（Git / 代码表）；不传或紧凑模式时不占位 */
   right?: ReactNode
 }
 
@@ -40,8 +39,8 @@ export function WorkbenchLayout({ mode, left, editor, right }: WorkbenchLayoutPr
   const compact = mode === 'compact'
   const leftCollapsed = settings.layout.leftCollapsed
   const drawerOpen = compact && drawerSide === 'left'
-  // feat/git-visual-center：右侧面板仅在有内容且非紧凑模式时占位（紧凑模式走抽屉语义，暂不支持右栏）
   const rightVisible = Boolean(right) && !compact
+  const rightFull = Boolean(right) && compact
   const fitted = useMemo(
     () => fitWorkbench(
       { left: leftCollapsed ? 0 : settings.leftWidth, right: rightVisible ? (settings.rightWidth || WORKBENCH_DEFAULTS.right) : 0 },
@@ -105,7 +104,7 @@ export function WorkbenchLayout({ mode, left, editor, right }: WorkbenchLayoutPr
 
   return (
     <div className="workbench desktop-workbench" ref={wrapRef} style={style}
-      data-mode={mode} data-left={leftCollapsed ? 'collapsed' : 'expanded'} data-right={rightVisible ? 'expanded' : 'collapsed'}
+      data-mode={mode} data-left={leftCollapsed ? 'collapsed' : 'expanded'} data-right={rightFull ? 'full' : rightVisible ? 'expanded' : 'collapsed'}
       data-drawer={drawerOpen ? 'open' : 'closed'}>
       {drawerOpen && <div className="wb-project-backdrop" onClick={() => setDrawerSide(null)} aria-hidden="true" />}
       <aside ref={projectRef} className="wb-left sidebar" aria-label="项目与文件"
@@ -132,12 +131,12 @@ export function WorkbenchLayout({ mode, left, editor, right }: WorkbenchLayoutPr
           label="调整右侧面板宽度 / Resize side panel" onDrag={(v) => setLiveRight(rightWidthFromEditor(v))}
           onDragEnd={commitRight} onDragCancel={() => setLiveRight(null)} />
       )}
-      {rightVisible && (
-        <section className="wb-right">
+      {(rightVisible || rightFull) && (
+        <section className="wb-right" inert={drawerOpen}>
           {right}
         </section>
       )}
-      {(compact && !drawerOpen || !compact && leftCollapsed) && (
+      {(compact && !drawerOpen && !rightFull || !compact && leftCollapsed) && (
         <button type="button" className="wb-project-toggle" title="打开项目与文件 / Open projects and files" aria-label="打开项目与文件"
           aria-expanded={drawerOpen} onClick={() => {
             if (compact) setDrawerSide('left')

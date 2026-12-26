@@ -490,6 +490,13 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
 .window-controls button:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -3px; }
 .window-controls .window-close:hover { background: #c42b1c; color: #fff; }
 .titlebar-inner { gap: 9px; }
+.titlebar-ai {
+  grid-column: 3;
+  justify-self: end;
+  width: 32px;
+  height: 32px;
+}
+.titlebar-ai[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .titlebar-search {
   /* 相对整个标题栏绝对居中：右侧有 112px 窗口按钮保护区，grid 内容区中心≠窗口中心 */
   position: absolute;
@@ -596,6 +603,7 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
 .desktop-workbench[data-mode] {
   grid-template-columns: var(--wb-left-tracks) minmax(0, 1fr) var(--wb-right-tracks);
 }
+.desktop-workbench[data-right="full"] > .wb-editor { display: none; }
 /* display:none 不会卸载项目面板，同时可以释放折叠列的实际空间。 */
 .desktop-workbench:not([data-mode="compact"])[data-left="collapsed"] > .wb-left { display: none; }
 .desktop-workbench > :is(.wb-left, .wb-editor, .wb-right) {

@@ -1,5 +1,5 @@
 /**
- * 主进程铁锈战争工具集：AI 可以直接调用的项目操作（Pi AgentTool 格式）。
+ * 主进程铁锈战争工具集：AI 可以直接调用的项目操作（由 Electron 执行）。
  *
  * 安全设计：
  * - 所有工具运行在 Electron 主进程（Node），直接使用 fs；
@@ -14,7 +14,8 @@ import { Type } from 'typebox'
 import { assertNoLinkEscape, isPathInside } from './paths'
 import { getHistory, DEFAULT_HISTORY_LIMITS } from './aiHistory'
 import { MAX_HUNKS, MAX_TARGET_BYTES, applyUnifiedDiff, parseUnifiedDiff, type DiffHunk } from './applyDiff'
-import type { AgentTool } from '@earendil-works/pi-agent-core'
+import { lintIniText } from '../src/features/editor/rustDiagnosticsCore'
+import type { ProjectTool } from './ohMyPiProtocol'
 
 const pathSchema = Type.String({ description: '相对项目根目录的路径，如 units/rifle.txt' })
 
@@ -34,36 +35,165 @@ async function resolveInsideReal(rootPath: string, rel: string): Promise<string>
 }
 
 /** 供主进程审批流程复用：把 AI 相对路径解析为项目内绝对路径（与工具内部同一套校验） */
-export function resolveAgentPath(rel: string): Promise<string> {
-  return resolveInsideReal(getAgentRoot(), rel)
+export function resolveAgentPath(root: string, rel: string): Promise<string> {
+  return resolveInsideReal(root, rel)
 }
 
-/**
- * writeFile 写盘前快照的工具调用 id 关联表（撤销入口）：
- * 快照在工具 execute 内记录（拿到 toolCallId），工具结束事件在 ai.ts 消费
- * （tool_execution_end 携带同一 toolCallId；工具可能并行执行，必须按 id 关联）。
- * 读取后即删除；流中止时由 clearSnapshotInfo 清空，防止表无限膨胀。
- * skipped=true：文件过大/读失败，本次写入没有快照（界面提示不可撤销）。
- */
-const snapshotInfo = new Map<string, { id?: string; skipped: boolean }>()
+const RUST_DIAGNOSTICS_MAX_FILE_BYTES = 5 * 1024 * 1024
+const RUST_DIAGNOSTICS_MAX_ITEMS = 200
+const RUST_DIAGNOSTICS_MAX_DETAILS_BYTES = 64 * 1024
+
+type RustCodeEntry = CodeTableEntry & { translate?: string }
+type RustValueType = { name: string; type: string; rule?: string; list?: string; describe?: string }
+type RustDiagnostic = {
+  source: 'disk'
+  severity: 'error' | 'warning' | 'info'
+  line: number
+  column: number
+  message: string
+  suggestion: string
+  ruleId?: string
+  evidence?: string
+}
+type RustDiagnosticData = {
+  codes: RustCodeEntry[]
+  valueTypes: RustValueType[]
+  keyZhToEn: Map<string, string>
+  valueZhToEn: Map<string, string>
+}
+
+let rustDiagnosticData: Promise<RustDiagnosticData> | null = null
+
+async function loadRustDiagnosticData(): Promise<RustDiagnosticData> {
+  if (rustDiagnosticData) return rustDiagnosticData
+  rustDiagnosticData = Promise.all([
+    loadCodeTable(),
+    readPublicDataFile('value_type.json'),
+    readPublicDataFile('value_zh.json').catch(() => Buffer.from('{"data":{}}', 'utf8')),
+  ]).then(([codes, valueTypesRaw, valueZhRaw]) => {
+    const valueTypes = (JSON.parse(valueTypesRaw.toString('utf8')).data ?? []) as RustValueType[]
+    const valueZh = (JSON.parse(valueZhRaw.toString('utf8')).data ?? {}) as Record<string, string>
+    const keyZhToEn = new Map<string, string>()
+    for (const code of codes) if (code.translate && code.code) keyZhToEn.set(code.translate, code.code)
+    const valueZhToEn = new Map<string, string>()
+    for (const [english, chinese] of Object.entries(valueZh)) if (english && chinese) valueZhToEn.set(chinese, english)
+    return { codes, valueTypes, keyZhToEn, valueZhToEn }
+  }).catch((err) => {
+    rustDiagnosticData = null
+    throw new Error(`诊断数据加载失败：${err instanceof Error ? err.message : String(err)}`, { cause: err })
+  })
+  return rustDiagnosticData
+}
+
+function diagnosticLineStarts(content: string): number[] {
+  const starts = [0]
+  for (let i = 0; i < content.length; i++) if (content[i] === '\n') starts.push(i + 1)
+  return starts
+}
+
+function diagnosticLineNumber(starts: number[], offset: number): number {
+  let low = 0
+  let high = starts.length - 1
+  while (low < high) {
+    const mid = (low + high + 1) >> 1
+    if (starts[mid] <= offset) low = mid
+    else high = mid - 1
+  }
+  return low + 1
+}
+
+function diagnosticResultText(items: RustDiagnostic[], truncated: boolean): string {
+  if (items.length === 0) return truncated ? '没有列出诊断项，但结果已截断，请缩小文件范围后重试。' : '未发现问题。'
+  const lines = items.map((item) => `第 ${item.line} 行第 ${item.column} 列 [${item.severity}] ${item.message}${item.suggestion ? `；建议：${item.suggestion}` : ''}`)
+  return `检查磁盘版本，共返回 ${items.length} 条${truncated ? '，结果已截断' : ''}：\n${lines.join('\n')}`
+}
+
+function diagnosticDetailsSize(details: { diagnostics: RustDiagnostic[] }): number {
+  return Buffer.byteLength(JSON.stringify(details), 'utf8')
+}
+
+export function createRustDiagnosticsTool(rootPath: string): ProjectTool {
+  return {
+    name: 'rustDiagnostics',
+    label: '检查铁锈配置',
+    description:
+      '只读检查项目内 .ini 或 .template 文件的铁锈战争基础配置语法。检查磁盘版本，不读取编辑器未保存内容，不写文件，不启动模组程序。返回错误、警告、信息、行列号和建议；结果可能因上限被截断。',
+    parameters: Type.Object({ path: pathSchema }),
+    async execute(_id, params) {
+      const relPath = String((params as { path?: unknown }).path ?? '')
+      if (!/\.(ini|template)$/i.test(relPath)) throw new Error('rustDiagnostics 仅支持 .ini 和 .template 文件')
+      const file = await resolveInsideReal(rootPath, relPath)
+      const stat = await fs.stat(file)
+      if (stat.size > RUST_DIAGNOSTICS_MAX_FILE_BYTES) {
+        return {
+          content: [{ type: 'text', text: `文件过大（超过 ${RUST_DIAGNOSTICS_MAX_FILE_BYTES / 1024 / 1024}MB），已拒绝诊断。` }],
+          details: { source: 'disk', path: relPath, size: stat.size, rejected: true },
+        }
+      }
+      const buffer = await fs.readFile(file)
+      const content = (buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf)
+        ? buffer.subarray(3).toString('utf8')
+        : buffer.toString('utf8')
+      const data = await loadRustDiagnosticData()
+      const codeByName = new Map(data.codes.map((code) => [code.code.toLowerCase(), code]))
+      const valueTypeByName = new Map(data.valueTypes.map((type) => [type.type.toLowerCase(), type]))
+      const lintData = {
+        findCode: (key: string) => codeByName.get(key.toLowerCase()),
+        findType: (type: string) => valueTypeByName.get(type.toLowerCase()),
+        zhToEn: (key: string) => data.keyZhToEn.get(key),
+        valueZhToEn: (value: string) => data.valueZhToEn.get(value),
+      }
+      const starts = diagnosticLineStarts(content)
+      const diagnostics: RustDiagnostic[] = lintIniText(content, lintData).map((item) => ({
+        source: 'disk',
+        severity: item.severity,
+        line: diagnosticLineNumber(starts, item.from),
+        column: item.from - starts[diagnosticLineNumber(starts, item.from) - 1] + 1,
+        message: item.message,
+        suggestion: item.message.includes('不符合类型')
+          ? '对照代码表修正该键的值'
+          : item.message.includes('不在任何')
+            ? '把该行移入 [节] 内，或删除此行'
+            : '检查该行格式是否符合铁锈战争 .ini 规范',
+      }))
+      const allCount = diagnostics.length
+      let items = diagnostics.slice(0, RUST_DIAGNOSTICS_MAX_ITEMS)
+      let truncated = items.length < allCount
+      while (items.length > 0 && diagnosticDetailsSize({ diagnostics: items }) > RUST_DIAGNOSTICS_MAX_DETAILS_BYTES) {
+        items = items.slice(0, -1)
+        truncated = true
+      }
+      const details = {
+        source: 'disk',
+        path: relPath,
+        size: buffer.length,
+        count: allCount,
+        returned: items.length,
+        truncated,
+        unsavedEditorTextChecked: false,
+        diagnostics: items,
+      }
+      return { content: [{ type: 'text', text: diagnosticResultText(items, truncated) }], details }
+    },
+  }
+}
 
 export interface SnapshotInfo {
   id?: string
   skipped: boolean
 }
 
-export function takeSnapshotInfo(toolCallId: string): SnapshotInfo | null {
-  const info = snapshotInfo.get(toolCallId) ?? null
-  snapshotInfo.delete(toolCallId)
+export function takeSnapshotInfo(snapshots: Map<string, SnapshotInfo>, toolCallId: string): SnapshotInfo | null {
+  const info = snapshots.get(toolCallId) ?? null
+  snapshots.delete(toolCallId)
   return info
 }
 
-/** 流结束（done/error/abort）时清空未消费的快照关联，防止表泄漏 */
-export function clearSnapshotInfo(): void {
-  snapshotInfo.clear()
+export function clearSnapshotInfo(snapshots: Map<string, SnapshotInfo>): void {
+  snapshots.clear()
 }
 
-export function createListProjectTool(): AgentTool {
+export function createListProjectTool(rootPath: string): ProjectTool {
   return {
     name: 'listProject',
     label: '列出项目目录',
@@ -72,7 +202,7 @@ export function createListProjectTool(): AgentTool {
     async execute(_id, params) {
       const p = params as { path?: string }
       // L-5：目录也可能是 junction——列表也不能读穿到根外
-      const dir = p.path ? await resolveInsideReal(getAgentRoot(), p.path) : getAgentRoot()
+      const dir = p.path ? await resolveInsideReal(rootPath, p.path) : rootPath
       const entries = await fs.readdir(dir, { withFileTypes: true })
       return {
         content: [{ type: 'text', text: entries.map((e) => `${e.isDirectory() ? '[目录]' : '[文件]'} ${e.name}${e.isDirectory() ? '/' : ''}`).join('\n') || '（空目录）' }],
@@ -82,7 +212,7 @@ export function createListProjectTool(): AgentTool {
   }
 }
 
-export function createReadFileTool(): AgentTool {
+export function createReadFileTool(rootPath: string): ProjectTool {
   return {
     name: 'readFile',
     label: '读取文件',
@@ -90,7 +220,7 @@ export function createReadFileTool(): AgentTool {
     parameters: Type.Object({ path: pathSchema }),
     async execute(_id, params) {
       const p = params as { path: string }
-      const file = await resolveInsideReal(getAgentRoot(), p.path)
+      const file = await resolveInsideReal(rootPath, p.path)
       // 与 fs:readFile 对称的 64MB 上限：AI 是远程模型，可能被项目内恶意内容
       // prompt 注入后反复调用只读工具读大文件 → 全量读入会拖垮主进程
       const st = await fs.stat(file)
@@ -111,7 +241,7 @@ export function createReadFileTool(): AgentTool {
   }
 }
 
-export function createSearchTool(): AgentTool {
+export function createSearchTool(rootPath: string): ProjectTool {
   return {
     name: 'searchInProject',
     label: '搜索项目',
@@ -119,7 +249,7 @@ export function createSearchTool(): AgentTool {
     parameters: Type.Object({ query: Type.String({ description: '搜索关键词' }) }),
     async execute(_id, params) {
       const p = params as { query: string }
-      const root = getAgentRoot()
+      const root = rootPath
       const query = String(p.query).toLowerCase()
       const entries = await fs.readdir(root, { withFileTypes: true })
       const matches = entries.filter((e) => e.name.toLowerCase().includes(query)).map((e) => e.name)
@@ -131,7 +261,7 @@ export function createSearchTool(): AgentTool {
   }
 }
 
-export function createOutlineTool(): AgentTool {
+export function createOutlineTool(rootPath: string): ProjectTool {
   return {
     name: 'sectionOutline',
     label: '查看节大纲',
@@ -139,7 +269,7 @@ export function createOutlineTool(): AgentTool {
     parameters: Type.Object({ path: pathSchema }),
     async execute(_id, params) {
       const p = params as { path: string; content: string }
-      const file = await resolveInsideReal(getAgentRoot(), p.path)
+      const file = await resolveInsideReal(rootPath, p.path)
       // 与 readFile 一致的大小上限：节大纲也需全量读入，超限时给提示而不是 OOM
       const st = await fs.stat(file)
       if (st.size > 64 * 1024 * 1024) {
@@ -163,7 +293,7 @@ export function createOutlineTool(): AgentTool {
 
 /** 写文件：经过审批后调用；用临时文件 + 原子替换，不破坏原文件。
  * 写盘前记录旧内容快照（任务 2）：撤销/历史入口靠快照 id 关联到本次工具调用。 */
-export function createWriteFileTool(): AgentTool {
+export function createWriteFileTool(rootPath: string, snapshots: Map<string, SnapshotInfo>): ProjectTool {
   return {
     name: 'writeFile',
     label: '写入文件',
@@ -172,9 +302,9 @@ export function createWriteFileTool(): AgentTool {
       path: pathSchema,
       content: Type.String({ description: '完整文件内容（不是增量补丁）' }),
     }),
-    async execute(toolCallId, params) {
+    async execute(toolCallId, params, signal) {
       const p = params as { path: string; content: string }
-      const file = await resolveInsideReal(getAgentRoot(), p.path)
+      const file = await resolveInsideReal(rootPath, p.path)
       // LOW-2：与 fs:writeFile 的 64MB 上限对称——提示注入诱导 AI 写超大文件
       // 会填满项目所在磁盘，必须限制
       if (Buffer.byteLength(p.content, 'utf8') > 64 * 1024 * 1024) {
@@ -191,14 +321,14 @@ export function createWriteFileTool(): AgentTool {
         if (existed) {
           const st = await fs.stat(file).catch(() => null)
           if (st && st.size <= DEFAULT_HISTORY_LIMITS.maxEntryBytes) {
-            const id = await getHistory().addSnapshot(getAgentRoot(), p.path, await fs.readFile(file, 'utf8'))
+            const id = await getHistory().addSnapshot(rootPath, p.path, await fs.readFile(file, 'utf8'))
             if (id) snapshot = { id, skipped: false }
             else snapshot = { skipped: true } // 内容超限（与 stat 上限一致，理论上不会发生）
           } else {
             snapshot = { skipped: true } // 文件过大：快照库有单条上限，跳过
           }
         } else {
-          const id = await getHistory().addSnapshot(getAgentRoot(), p.path, null)
+          const id = await getHistory().addSnapshot(rootPath, p.path, null)
           if (id) snapshot = { id, skipped: false }
           else snapshot = { skipped: true }
         }
@@ -206,11 +336,12 @@ export function createWriteFileTool(): AgentTool {
         console.warn('[writeFile] 快照失败，本次写入不可撤销:', err)
         snapshot = { skipped: true }
       }
-      snapshotInfo.set(toolCallId, snapshot)
+      snapshots.set(toolCallId, snapshot)
       await fs.mkdir(path.dirname(file), { recursive: true })
       const tmp = path.join(path.dirname(file), `.${path.basename(file)}.ai-${randomUUID()}.tmp`)
       try {
-        await fs.writeFile(tmp, p.content, 'utf8')
+        await fs.writeFile(tmp, p.content, { encoding: 'utf8', signal })
+        signal?.throwIfAborted()
         await fs.rename(tmp, file)
       } catch (err) {
         await fs.rm(tmp, { force: true }).catch(() => undefined)
@@ -227,7 +358,7 @@ export function createWriteFileTool(): AgentTool {
 /** 局部补丁编辑（M27-1）：对已有文件应用 unified diff（不改动 diff 之外的内容）。
  * 与 writeFile 相同的安全边界：路径校验、大小上限、写前快照（撤销入口）、原子替换。
  * 审批流程在 ai.ts 的 beforeToolCall 中与 writeFile 共用（应用后的完整内容参与行级 diff 预览）。 */
-export function createApplyDiffTool(): AgentTool {
+export function createApplyDiffTool(rootPath: string, snapshots: Map<string, SnapshotInfo>): ProjectTool {
   return {
     name: 'applyDiff',
     label: '局部修改文件',
@@ -240,9 +371,9 @@ export function createApplyDiffTool(): AgentTool {
       path: pathSchema,
       diff: Type.String({ description: 'unified diff 补丁（@@ 头 + 行块）' }),
     }),
-    async execute(toolCallId, params) {
+    async execute(toolCallId, params, signal) {
       const p = params as { path: string; diff: string }
-      const file = await resolveInsideReal(getAgentRoot(), p.path)
+      const file = await resolveInsideReal(rootPath, p.path)
       const st = await fs.stat(file).catch(() => null)
       if (!st?.isFile()) {
         return {
@@ -285,7 +416,7 @@ export function createApplyDiffTool(): AgentTool {
       let snapshot: SnapshotInfo
       try {
         if (st.size <= DEFAULT_HISTORY_LIMITS.maxEntryBytes) {
-          const id = await getHistory().addSnapshot(getAgentRoot(), p.path, buf.toString('utf8'))
+          const id = await getHistory().addSnapshot(rootPath, p.path, buf.toString('utf8'))
           if (id) snapshot = { id, skipped: false }
           else snapshot = { skipped: true }
         } else {
@@ -295,10 +426,11 @@ export function createApplyDiffTool(): AgentTool {
         console.warn('[applyDiff] 快照失败，本次修改不可撤销:', err)
         snapshot = { skipped: true }
       }
-      snapshotInfo.set(toolCallId, snapshot)
+      snapshots.set(toolCallId, snapshot)
       const tmp = path.join(path.dirname(file), `.${path.basename(file)}.ai-${randomUUID()}.tmp`)
       try {
         await fs.writeFile(tmp, (hasBom ? '\uFEFF' : '') + applied.text, 'utf8')
+        signal?.throwIfAborted()
         await fs.rename(tmp, file)
       } catch (err) {
         await fs.rm(tmp, { force: true }).catch(() => undefined)
@@ -328,7 +460,7 @@ const GREP_LINE_SHOW = 120
 /** 项目内容搜索（M27-1）：递归搜索文本关键词，返回 文件:行号:该行内容。
  * 只读工具（无需审批）。安全边界：目录遍历逐级做链接逃逸校验（junction 不能把
  * 搜索引到项目外）；二进制/超大文件/工具链目录一律跳过。 */
-export function createGrepTool(): AgentTool {
+export function createGrepTool(rootPath: string): ProjectTool {
   return {
     name: 'grepInProject',
     label: '搜索项目内容',
@@ -344,7 +476,7 @@ export function createGrepTool(): AgentTool {
       const p = params as { query: string; path?: string; maxResults?: number }
       const keyword = String(p.query ?? '').trim()
       if (!keyword) return { content: [{ type: 'text', text: '请输入搜索关键词' }], details: {} }
-      const root = getAgentRoot()
+      const root = rootPath
       const start = p.path ? await resolveInsideReal(root, p.path) : root
       const limit = Math.min(Math.max(1, Math.floor(Number(p.maxResults) || 20)), 50)
       const lower = keyword.toLowerCase()
@@ -515,7 +647,7 @@ async function codeEntryMatches(e: CodeTableEntry, q: string, rawQuery: string):
   return false
 }
 
-export function createCodeTableTool(): AgentTool {
+export function createCodeTableTool(): ProjectTool {
   return {
     name: 'codeTable',
     label: '查询代码表',
@@ -599,7 +731,7 @@ async function loadReferenceData(): Promise<ReferenceData> {
 
 /** 查询参考知识（M26-3）：多源检索，返回带来源标注的条目。
  * domain 限定来源：code=代码表 / logic=逻辑词库 / unit=单位库 / section=节 / all=全部。 */
-export function createQueryReferenceTool(): AgentTool {
+export function createQueryReferenceTool(): ProjectTool {
   return {
     name: 'queryReference',
     label: '查询参考知识',
@@ -669,7 +801,7 @@ export function createQueryReferenceTool(): AgentTool {
 /** 检查用例生成（M19，P2 任务 3）：AI 生成声明式检查规则（JSON），
  * 界面可「试运行」验证后保存为项目规则（rules/*.json）。
  * 安全边界：只接受声明式 schema（validateRuleSet 校验），不执行任何脚本。 */
-export function createGenerateCheckCasesTool(): AgentTool {
+export function createGenerateCheckCasesTool(): ProjectTool {
   return {
     name: 'generateCheckCases',
     label: '生成检查用例',
@@ -743,26 +875,20 @@ function describeCheck(check: { type: string; min?: number; max?: number; values
   }
 }
 
-export function createRustAgentTools(): AgentTool[] {
+export function createRustAgentTools(rootPath: string, snapshots: Map<string, SnapshotInfo>): ProjectTool[] {
   return [
-    createListProjectTool(),
-    createReadFileTool(),
-    createSearchTool(),
+    createListProjectTool(rootPath),
+    createReadFileTool(rootPath),
+    createSearchTool(rootPath),
     createCodeTableTool(),
     createQueryReferenceTool(),
-    createOutlineTool(),
-    createGrepTool(),
-    createWriteFileTool(),
-    createApplyDiffTool(),
+    createOutlineTool(rootPath),
+    createGrepTool(rootPath),
+    createRustDiagnosticsTool(rootPath),
+    createWriteFileTool(rootPath, snapshots),
+    createApplyDiffTool(rootPath, snapshots),
     createGenerateCheckCasesTool(),
   ]
 }
 
-/** 当前项目根目录（由主进程在发起对话时设置，工具通过它做路径校验） */
-let currentRoot = ''
-export function setAgentRoot(root: string): void {
-  currentRoot = path.resolve(root)
-}
-export function getAgentRoot(): string {
-  return currentRoot
-}
+export const createRustProjectTools = createRustAgentTools

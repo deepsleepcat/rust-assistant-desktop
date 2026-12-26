@@ -9,6 +9,26 @@
  */
 import type { DiffLine } from './diff'
 
+export interface AiLspApprovalServer {
+  name: string
+  programPath: string
+  args: string[]
+  resolvedCommand: string
+  resolvedArgs: string[]
+  launcherPath: string
+  launcherArgs: string[]
+  cwd: string
+  sourceFiles: string[]
+  active: boolean
+}
+
+export interface AiLspApprovalRequest {
+  id: string
+  projectRoot: string
+  servers: AiLspApprovalServer[]
+  risk: string
+}
+
 /** 提供者类型：现在只有 DeepSeek；community 为将来社区后端预留 */
 export type AiProviderType = 'deepseek' | 'community'
 
@@ -64,6 +84,8 @@ export type AiStreamEvent =
   | { type: 'tool_end'; name: string; ok: boolean; summary: string; path?: string; snapshotId?: string; snapshotSkipped?: boolean }
   | { type: 'approval_request'; id: string; tool: string; path: string; contentPreview: string; contentLength?: number; diff?: DiffLine[] | null; diffSummary?: { added: number; deleted: number } | null; oldExists?: boolean; newFile?: boolean }
   | { type: 'approval_expired'; id: string }
+  | { type: 'lsp_approval_request'; id: string; projectRoot: string; servers: AiLspApprovalServer[]; risk: string }
+  | { type: 'lsp_approval_expired'; id: string }
 
 /** 审批响应（界面 → 主进程） */
 export interface AiApprovalResponse {

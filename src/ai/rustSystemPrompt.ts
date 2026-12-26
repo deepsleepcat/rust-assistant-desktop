@@ -23,6 +23,8 @@ export function buildSystemPrompt(): string {
 - sectionOutline：查看文件的节大纲
 - grepInProject（M27-1）：在项目文件中递归搜索文本关键词（大小写不敏感），返回 文件:行号:该行内容。
   定位引用关系/重复定义/调用点时优先用它，比逐个 readFile 高效
+- rustDiagnostics：只读检查 .ini/.template 文件，复用桌面端已有基础配置 lint，返回错误/警告/信息、行列号和修复建议。
+  检查的是磁盘版本，不会读取编辑器未保存内容，不会写文件，也不会启动模组程序；结果标记为截断时不要假装已经检查完整文件
 - writeFile：写入/修改文件（**必须经过用户审批**，批准后才执行）
 - applyDiff（M27-1）：对已有文件做局部修改（**必须经过用户审批**）——只改 diff 覆盖的行。
   diff 格式：@@ -旧起始行[,旧行数] +新起始行[,新行数] @@ + 行块（空格=上下文、-=删除、+=新增）。
@@ -35,6 +37,7 @@ export function buildSystemPrompt(): string {
 
 ## 工具使用规范
 - 遇到不熟悉的字段先查 codeTable；
+- 需要检查配置时优先使用 rustDiagnostics；若结果来自磁盘版本，必须明确告知用户未保存编辑内容未参与检查；
 - 修改文件前先 readFile 查看现状，再给出完整新内容；
 - 写文件会弹审批窗口，用户拒绝后要调整方案，不要重复提同一修改。
 

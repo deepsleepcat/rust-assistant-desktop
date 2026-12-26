@@ -49,6 +49,7 @@ export interface IpcContext {
   /** AI 流互斥与审批（ai:* 处理器共享；跨通道状态集中在 ctx 才能注入/断言） */
   ai: {
     pendingApproval: { id: string; resolve: (r: AiApprovalResponse) => void } | null
+    pendingLspApproval: { id: string; resolve: (approved: boolean) => void } | null
     streamActive: boolean
     cancel: { current: boolean; abort?: () => void } | null
     /** M26-3 自纠闭环：当前流的质检反馈接收器（ai:feedback → 当前流；无流时返回 false） */
@@ -112,7 +113,7 @@ export function createIpcContext(deps: {
     musicSources: new Set<string>(),
     importedDirs: new Set<string>(),
     lifecycle: { quitting: false, flushResolve: null, flushConfirmTimer: null, closeFlushTimer: null, closeFlushResolve: null },
-    ai: { pendingApproval: null, streamActive: false, cancel: null, feedbackReceiver: null },
+    ai: { pendingApproval: null, pendingLspApproval: null, streamActive: false, cancel: null, feedbackReceiver: null },
     cloudbagRestores: new Set<string>(),
     communityAuth: deps.communityAuth ?? null,
     deepSeekCredentials: deps.deepSeekCredentials ?? null,

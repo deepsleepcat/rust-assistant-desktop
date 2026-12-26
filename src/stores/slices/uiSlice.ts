@@ -60,7 +60,7 @@ export function createUiSlice() {
     setCodeTableOpen(open: boolean) {
       if (!open) {
         const state = get()
-        const nextTab = state.rightPanelTab === 'codeTable' ? (state.gitPanelOpen ? 'git' : null) : state.rightPanelTab
+        const nextTab = state.rightPanelTab === 'codeTable' ? (state.gitPanelOpen && state.activeProjectId ? 'git' : state.aiPanelOpen ? 'ai' : null) : state.rightPanelTab
         set({ codeTableOpen: false, rightPanelTab: nextTab })
         return
       }
@@ -84,13 +84,22 @@ export function createUiSlice() {
     setGitPanelOpen(open: boolean) {
       if (!open) {
         const state = get()
-        const nextTab = state.rightPanelTab === 'git' ? (state.codeTableOpen ? 'codeTable' : null) : state.rightPanelTab
+        const nextTab = state.rightPanelTab === 'git' ? (state.codeTableOpen ? 'codeTable' : state.aiPanelOpen ? 'ai' : null) : state.rightPanelTab
         set({ gitPanelOpen: false, rightPanelTab: nextTab })
         return
       }
       set({ gitPanelOpen: true, rightPanelTab: 'git' })
     },
-    setRightPanelTab(tab: 'git' | 'codeTable' | null) {
+    setAiPanelOpen(open: boolean) {
+      const state = get()
+      if (open) {
+        set({ aiPanelOpen: true, rightPanelTab: 'ai', activeSurface: 'editor', settingsOpen: false, drawerSide: null })
+      } else {
+        const nextTab = state.rightPanelTab === 'ai' ? (state.gitPanelOpen && state.activeProjectId ? 'git' : state.codeTableOpen ? 'codeTable' : null) : state.rightPanelTab
+        set({ aiPanelOpen: false, rightPanelTab: nextTab })
+      }
+    },
+    setRightPanelTab(tab: WorkspaceStore['rightPanelTab']) {
       set({ rightPanelTab: tab })
     },
     setUnitLibraryOpen(open: boolean) {

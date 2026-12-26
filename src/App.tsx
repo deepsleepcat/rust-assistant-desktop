@@ -8,7 +8,7 @@ import { Backdrop } from './components/Backdrop'
 import { CloudBagAutoSyncService } from './components/CloudBagAutoSyncService'
 import { TitleBar } from './components/TitleBar'
 import { StatusBar } from './components/StatusBar'
-import { ApprovalDialog, ConfirmDialog } from './components/Modal'
+import { ApprovalDialog, ConfirmDialog, LspApprovalDialog } from './components/Modal'
 import { installEscapeDispatcher } from './utils/modalStack'
 import { useAppShortcuts } from './utils/useAppShortcuts'
 import { WorkbenchLayout } from './components/WorkbenchLayout'
@@ -24,7 +24,6 @@ import { EditorArea } from './features/editor/EditorArea'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { CommandPalette } from './features/workspace/CommandPalette'
 import { ModToolModals } from './features/modTools/ModToolModals'
-import { CodeTablePanel } from './features/editor/CodeTablePanel'
 import { VersionDiffModal } from './features/editor/VersionDiffModal'
 import { RelationGraphModal } from './features/graph/RelationGraphModal'
 import { TemplateLibraryModal } from './features/modTools/TemplateLibraryModal'
@@ -68,6 +67,7 @@ export function App() {
   const communityAuth = useWorkspaceStore((s) => s.communityAuth)
   const settings = useWorkspaceStore((s) => s.settings)
   const codeTableOpen = useWorkspaceStore((s) => s.codeTableOpen)
+  const aiPanelOpen = useWorkspaceStore((s) => s.aiPanelOpen)
   const rightPanelTab = useWorkspaceStore((s) => s.rightPanelTab)
   const setRightPanelTab = useWorkspaceStore((s) => s.setRightPanelTab)
   const versionDiffOpen = useWorkspaceStore((s) => s.versionDiffOpen)
@@ -75,16 +75,13 @@ export function App() {
   const templateLibraryOpen = useWorkspaceStore((s) => s.templateLibraryOpen)
   const gitInfoOpen = useWorkspaceStore((s) => s.gitInfoOpen)
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
-  // feat/git-visual-center：Git 面板仅在「面板开 + 编辑面 + 有项目」时占位（面板自身读取项目详情）
-  const gitPanelProject = useWorkspaceStore((s) => (s.gitPanelOpen && s.activeSurface === 'editor' ? s.projects.find((p) => p.id === s.activeProjectId) ?? null : null))
+  const gitPanelProject = useWorkspaceStore((s) => (s.gitPanelOpen ? s.projects.find((p) => p.id === s.activeProjectId) ?? null : null))
   const unitLibraryOpen = useWorkspaceStore((s) => s.unitLibraryOpen)
   const valueTypeOpen = useWorkspaceStore((s) => s.valueTypeOpen)
   const toast = useWorkspaceStore((s) => s.toast)
   const dismissToast = useWorkspaceStore((s) => s.dismissToast)
   // 工作面切换不丢编辑器标签/光标/项目状态；编辑器节点始终挂载。
   const activeSurface = useWorkspaceStore((s) => s.activeSurface)
-  // 代码表停靠在编辑面右栏（与 Git 面板同位），打开时优先显示；离开编辑面后回到 Git
-  const codeTableVisible = codeTableOpen && activeSurface === 'editor'
   const desktopPreferences = useDesktopPreferences()
   // 启动画面最短展示时长：本地初始化太快时动画只播一瞬就切走（表现为「启动动画没了」）。
   // ready 置位后补足到 600ms 再进主界面；initError 重试成功时不额外等待（已挂载超过时限）。
@@ -92,7 +89,6 @@ export function App() {
   const [bootDone, setBootDone] = useState(false)
   const mainSlotRef = useRef<HTMLDivElement>(null)
   const [workbenchMode, setWorkbenchMode] = useState<LayoutMode>('medium')
-  const compactWorkbench = workbenchMode === 'compact'
 
   useEffect(() => {
     const slot = mainSlotRef.current
@@ -223,20 +219,20 @@ export function App() {
                 mode={workbenchMode}
                 left={<LeftColumn />}
                 editor={<EditorArea />}
-                // 右侧面板：Git / 代码表用页签承载（任一开启且非窄窗口时占位，key 跟随项目重置）
                 right={
-                  !compactWorkbench && (gitPanelProject !== null || codeTableVisible) ? (
+                  (gitPanelProject !== null || codeTableOpen || aiPanelOpen) && (
                     <RightDock
-                      key={gitPanelProject?.id ?? 'no-project'}
                       gitOpen={gitPanelProject !== null}
-                      codeTableOpen={codeTableVisible}
+                      codeTableOpen={codeTableOpen}
+                      aiOpen={aiPanelOpen}
                       activeTab={rightPanelTab}
                       projectId={gitPanelProject?.id ?? null}
                       onActivateTab={setRightPanelTab}
                       onCloseGit={() => useWorkspaceStore.getState().setGitPanelOpen(false)}
                       onCloseCodeTable={() => useWorkspaceStore.getState().setCodeTableOpen(false)}
+                      onCloseAi={() => useWorkspaceStore.getState().setAiPanelOpen(false)}
                     />
-                  ) : null
+                  )
                 }
               />
             ),
@@ -254,14 +250,6 @@ export function App() {
 
       <CommandPalette />
       <ModToolModals />
-      {codeTableVisible && compactWorkbench && (
-        // 窄窗口回退：右栏不渲染时用居中浮层展示同一份代码表（宽窗口仍停靠右侧）
-        <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && useWorkspaceStore.getState().setCodeTableOpen(false)}>
-          <div className="modal-card codetable-overlay-card" onClick={(e) => e.stopPropagation()}>
-            <CodeTablePanel onClose={() => useWorkspaceStore.getState().setCodeTableOpen(false)} />
-          </div>
-        </div>
-      )}
       {versionDiffOpen && <VersionDiffModal onClose={() => useWorkspaceStore.getState().setVersionDiffOpen(false)} />}
       {relationGraphOpen && (
         <RelationGraphModal
@@ -301,6 +289,7 @@ export function App() {
       )}
       <ConfirmDialog />
       <ApprovalDialog />
+      <LspApprovalDialog />
 
       {toast && <div className="toast">{toast}</div>}
 

@@ -1,15 +1,11 @@
-/**
- * 右侧面板（编辑器右栏）：用编辑器同款的标签条承载多个面板。
- *
- * 目前两个页签：Git（有活动项目时出现）与代码表；点标签切换、点 × 关闭该面板，
- * 两个都关掉时右栏自动收起。页签样式复用 `.tabbar` / `.tab`，与文件标签一致。
- * 活动页签存 store（rightPanelTab），本组件只做派生渲染，不在 effect 里 setState。
- */
+import { Activity } from 'react'
 import { AppIcon } from '../../components/AppIcon'
+import type { WorkspaceStoreState } from '../../stores/types'
+import { RightColumn } from '../conversation/RightColumn'
 import { GitPanel } from '../git/GitPanel'
 import { CodeTablePanel } from '../editor/CodeTablePanel'
 
-type RightTab = 'git' | 'codeTable'
+type RightTab = NonNullable<WorkspaceStoreState['rightPanelTab']>
 
 interface Props {
   /** Git 页签是否存在（有活动项目且 Git 面板开启） */
@@ -22,25 +18,24 @@ interface Props {
   onActivateTab: (tab: RightTab) => void
   onCloseGit: () => void
   onCloseCodeTable: () => void
+  aiOpen: boolean
+  onCloseAi: () => void
 }
 
-const TAB_META: Record<RightTab, { label: string; icon: 'code' | 'document' }> = {
+const TAB_META: Record<RightTab, { label: string; icon: 'code' | 'document' | 'message' }> = {
   git: { label: 'Git', icon: 'code' },
   codeTable: { label: '代码表', icon: 'document' },
+  ai: { label: 'AI 对话', icon: 'message' },
 }
 
-export function RightDock({ gitOpen, codeTableOpen, activeTab, projectId, onActivateTab, onCloseGit, onCloseCodeTable }: Props) {
+export function RightDock({ gitOpen, codeTableOpen, aiOpen, activeTab, projectId, onActivateTab, onCloseGit, onCloseCodeTable, onCloseAi }: Props) {
   const tabs: RightTab[] = []
   if (gitOpen) tabs.push('git')
   if (codeTableOpen) tabs.push('codeTable')
+  if (aiOpen) tabs.push('ai')
   if (tabs.length === 0) return null
-  // 活动页签不可用（被关闭/项目切换）时回退到第一个可用页签
   const current: RightTab = activeTab && tabs.includes(activeTab) ? activeTab : tabs[0]
-
-  const close = (tab: RightTab) => {
-    if (tab === 'git') onCloseGit()
-    else onCloseCodeTable()
-  }
+  const close = { git: onCloseGit, codeTable: onCloseCodeTable, ai: onCloseAi }
 
   return (
     <section className="right-dock" aria-label="右侧面板">
@@ -71,7 +66,7 @@ export function RightDock({ gitOpen, codeTableOpen, activeTab, projectId, onActi
               title={`关闭${TAB_META[tab].label}`}
               onClick={(e) => {
                 e.stopPropagation()
-                close(tab)
+                close[tab]()
               }}
             >
               <AppIcon name="close" size={12} />
@@ -82,6 +77,11 @@ export function RightDock({ gitOpen, codeTableOpen, activeTab, projectId, onActi
       <div className="right-dock-body">
         {current === 'git' && gitOpen && <GitPanel key={projectId ?? 'none'} />}
         {current === 'codeTable' && codeTableOpen && <CodeTablePanel onClose={onCloseCodeTable} />}
+        {aiOpen && (
+          <Activity mode={current === 'ai' ? 'visible' : 'hidden'}>
+            <RightColumn />
+          </Activity>
+        )}
       </div>
     </section>
   )

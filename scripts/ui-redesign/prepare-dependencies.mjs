@@ -53,10 +53,7 @@ function reuseDesktop() {
     if (item.name.startsWith('@')) {
       fs.mkdirSync(path.join(target, item.name))
       for (const pkg of fs.readdirSync(path.join(source, item.name))) {
-        const localVendor = item.name === '@earendil-works' && ['pi-agent-core', 'pi-ai', 'pi-telemetry'].includes(pkg)
-          ? path.join(desktop, 'vendor/pi/packages', { 'pi-agent-core': 'agent', 'pi-ai': 'ai', 'pi-telemetry': 'telemetry' }[pkg])
-          : path.join(source, item.name, pkg)
-        fs.symlinkSync(path.resolve(localVendor), path.join(target, item.name, pkg), 'junction')
+        fs.symlinkSync(path.resolve(source, item.name, pkg), path.join(target, item.name, pkg), 'junction')
       }
     } else if (item.isDirectory() || item.isSymbolicLink()) {
       fs.symlinkSync(path.resolve(source, item.name), path.join(target, item.name), 'junction')
@@ -65,7 +62,7 @@ function reuseDesktop() {
     }
   }
   for (const cache of ['.vite', '.vite-temp', '.cache']) fs.mkdirSync(path.join(target, cache), { recursive: true })
-  return { strategy: 'package_junctions_local_caches_local_vendor', root: target, source, lockSha256: sha(path.join(desktop, 'package-lock.json')) }
+  return { strategy: 'package_junctions_local_caches', root: target, source, lockSha256: sha(path.join(desktop, 'package-lock.json')) }
 }
 
 async function main() {
