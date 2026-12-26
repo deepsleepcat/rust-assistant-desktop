@@ -26,6 +26,16 @@ export interface ProjectSearchResult {
   truncated: boolean
 }
 
+export interface ScanResourcesOptions {
+  includeText?: boolean
+}
+
+export interface ScanResourcesResult {
+  files: string[]
+  unitNames: string[]
+  contents?: Record<string, string>
+}
+
 /** M38：翻译损坏恢复预览中的单行变更。 */
 export interface TranslationRepairChange {
   line: number
@@ -301,6 +311,45 @@ export interface AuthApi {
   logout(): Promise<CommunityAuthStatus>
 }
 
+export type GameRunState = 'idle' | 'starting' | 'running' | 'exited' | 'failed' | 'log-unavailable'
+
+export interface GameLogError {
+  id: string
+  severity: 'error' | 'warning' | 'unknown'
+  message: string
+  rawText: string
+  filePath: string | null
+  displayPath: string | null
+  line: number | null
+  column: number | null
+  sourceLogPath: string
+  canJump: boolean
+}
+
+export interface GameRunSession {
+  sessionId: string
+  state: GameRunState
+  pid: number | null
+  startedAt: number
+  endedAt: number | null
+  exitCode: number | null
+  logPath: string | null
+  logStale: boolean
+  errors: GameLogError[]
+  lastReadAt: number | null
+  projectRoot: string | null
+  collection: {
+    status: 'disabled' | 'attaching' | 'recording' | 'stopped' | 'failed'
+    errorCode: string | null
+    recordDir: string | null
+  }
+}
+
+export interface GameEvent {
+  type: 'status' | 'errors'
+  session: GameRunSession
+}
+
 export interface BridgeApi {
   platform: string
   windowControl?(action: 'minimize' | 'maximize' | 'close'): void
@@ -408,7 +457,7 @@ export interface BridgeApi {
     /** 写回模组自述文件（覆盖式） */
     writeModInfo(rootPath: string, data: { title: string; description?: string; author?: string; version?: string; thumbnail?: string; minVersion?: string; musicFiles: string[]; musicExclusive: boolean; mapsFiles: string[]; mapsExtra: boolean; musicSourceFolder?: string; mapsSourceFolder?: string; updateUrl?: string }): Promise<{ ok: boolean }>
     /** 扫描项目资源（文件相对路径列表 + 单位名列表），供编辑器补全 */
-    scanResources(rootPath: string): Promise<{ files: string[]; unitNames: string[] }>
+    scanResources(rootPath: string, options?: ScanResourcesOptions): Promise<ScanResourcesResult>
     /** 扫描项目内全部单位概要（单位库浏览） */
     scanUnits(rootPath: string): Promise<Array<{ path: string; name: string; description?: string; image?: string; modified: number }>>
     /** 优化工具：扫描可优化项（空文件/空文件夹/.bak/空行/注释） */
@@ -450,8 +499,19 @@ export interface BridgeApi {
     importSample(gamePath: string, targetRoot: string, opts?: { title?: string; description?: string }): Promise<{ rootPath: string; units: number; files: number }>
     /** 解压游戏 mods/units 下的 .rwmod 到已登记的目标目录 */
     importMod(gamePath: string, fileName: string, targetRoot: string): Promise<{ rootPath: string; files: number }>
-    /** M12：启动游戏（只接受通过 looksLikeGameDir 校验的目录） */
-    launch(gamePath: string): Promise<{ ok: boolean; message?: string }>
+    /** M12：启动游戏并开始读取运行日志；projectRoot 用于把日志路径映射回当前模组 */
+    launch(gamePath: string, projectRoot?: string): Promise<{
+      ok: boolean
+      message?: string
+      pid?: number
+      session?: GameRunSession
+      voiceAdvisor?: { enabled: boolean; running: boolean; message?: string }
+    }>
+    status(): Promise<GameRunSession | null>
+    readLog(): Promise<GameRunSession | null>
+    setAutoCollect(enabled: boolean): Promise<GameRunSession | null>
+    setVoiceAdvisor(enabled: boolean): Promise<{ enabled: boolean; running: boolean; message?: string }>
+    onEvent(callback: (event: GameEvent) => void): () => void
     /** M12：打开已登记的项目根目录（系统文件管理器） */
     openDir(rootPath: string): Promise<{ ok: boolean; message?: string }>
     /** M12：运行前检查清单（mod-info 完整性 + 引用文件存在 + 单位完整性） */

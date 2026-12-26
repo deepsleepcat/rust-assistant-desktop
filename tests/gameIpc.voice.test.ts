@@ -1,0 +1,164 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GameMonitor } from '../electron/gameMonitor'
+import { GameVoiceAdvisor } from '../electron/gameVoiceAdvisor'
+import { registerGameIpc } from '../electron/gameIpc'
+import type { IpcContext, RegisterHandler } from '../electron/ipcContext'
+import type { GameRunSession } from '../src/types/bridge'
+
+const gameMocks = vi.hoisted(() => ({ launchGame: vi.fn() }))
+
+vi.mock('../electron/game', () => ({
+  detectGameDir: vi.fn(),
+  importOfficialUnits: vi.fn(),
+  launchGame: gameMocks.launchGame,
+  openDir: vi.fn(),
+  preflightCheck: vi.fn(),
+  readGameAssetImage: vi.fn(),
+}))
+
+function createFakeIpc(): { channels: Map<string, (...args: never[]) => unknown>; ipc: RegisterHandler } {
+  const channels = new Map<string, (...args: never[]) => unknown>()
+  const ipc: RegisterHandler = (channel, handler) => channels.set(channel, handler)
+  return { channels, ipc }
+}
+
+async function invoke<T>(channels: Map<string, (...args: never[]) => unknown>, channel: string, ...args: unknown[]): Promise<T> {
+  const handler = channels.get(channel)
+  if (!handler) throw new Error(`通道未注册：${channel}`)
+  return (handler as (...values: unknown[]) => unknown)(undefined, ...args) as Promise<T>
+}
+
+function createContext(settings: Record<string, unknown>): IpcContext {
+  const saved = new Map<string, unknown>([['settings', settings]])
+  return {
+    store: {
+      get: (key: string) => saved.get(key) ?? null,
+      set: async (key: string, value: unknown) => { saved.set(key, value) },
+    },
+    windows: { getAllWindows: () => [] },
+  } as unknown as IpcContext
+}
+
+function runningSession(_gamePath: string): GameRunSession {
+  return {
+    sessionId: '123e4567-e89b-42d3-a456-426614174000',
+    state: 'running',
+    pid: 42,
+    startedAt: Date.now(),
+    endedAt: null,
+    exitCode: null,
+    logPath: null,
+    logStale: false,
+    errors: [],
+    lastReadAt: null,
+    projectRoot: null,
+    collection: { status: 'disabled', errorCode: null, recordDir: null },
+  }
+}
+
+let tempRoot: string
+let agentsDir: string
+let gamePath: string
+let originalResourcesPath: PropertyDescriptor | undefined
+const sessions = new WeakMap<GameMonitor, GameRunSession>()
+
+beforeEach(async () => {
+  tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'voice-ipc-'))
+  agentsDir = path.join(tempRoot, 'app.asar.unpacked', 'public', 'agents')
+  await fs.mkdir(path.join(agentsDir, 'assets'), { recursive: true })
+  for (const file of [
+    'rw-agent17-voice.jar',
+    'Attach.class',
+    'rust-voice.exe',
+    path.join('assets', 'build_complete.wav'),
+    path.join('assets', 'unit_produced.wav'),
+    path.join('assets', 'enemy_damage.wav'),
+    path.join('assets', 'enemy_spotted.wav'),
+  ]) {
+    await fs.writeFile(path.join(agentsDir, file), 'test-resource')
+  }
+  originalResourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+  Object.defineProperty(process, 'resourcesPath', { configurable: true, value: tempRoot })
+  gamePath = path.join(tempRoot, 'game')
+  await fs.mkdir(gamePath)
+
+  gameMocks.launchGame.mockReset()
+  gameMocks.launchGame.mockResolvedValue({ ok: true, pid: 42 })
+  vi.spyOn(GameMonitor.prototype, 'start').mockImplementation(async function (this: GameMonitor, startedGamePath) {
+    const session = runningSession(startedGamePath)
+    sessions.set(this, session)
+    return session
+  })
+  vi.spyOn(GameMonitor.prototype, 'getSession').mockImplementation(function (this: GameMonitor) {
+    return sessions.get(this) ?? null
+  })
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  if (originalResourcesPath) Object.defineProperty(process, 'resourcesPath', originalResourcesPath)
+  else Reflect.deleteProperty(process, 'resourcesPath')
+  await fs.rm(tempRoot, { recursive: true, force: true })
+})
+
+describe('游戏启动与语音提醒联动', () => {
+  it('旧设置缺少语音字段时默认启动语音顾问', async () => {
+    const context = createContext({ gameAutoCollect: false })
+    const { channels, ipc } = createFakeIpc()
+    registerGameIpc(context, ipc)
+    const startVoice = vi.spyOn(GameVoiceAdvisor.prototype, 'start').mockResolvedValue(undefined)
+
+    const result = await invoke<{
+      ok: boolean
+      voiceAdvisor?: { enabled: boolean; running: boolean; message?: string }
+    }>(channels, 'game:launch', gamePath)
+
+    expect(gameMocks.launchGame).toHaveBeenCalledTimes(1)
+    expect(startVoice).toHaveBeenCalledWith({
+      pid: 42,
+      javaExe: path.join(gamePath, 'jvm64', 'bin', 'java.exe'),
+      agentJar: path.join(agentsDir, 'rw-agent17-voice.jar'),
+      attachClass: path.join(agentsDir, 'Attach.class'),
+      voiceClient: path.join(agentsDir, 'rust-voice.exe'),
+      voiceWorkingDirectory: agentsDir,
+    })
+    expect(result).toMatchObject({ ok: true, voiceAdvisor: { enabled: true, running: false } })
+  })
+
+  it('语音探针启动失败不会让游戏启动失败，并返回错误原因', async () => {
+    const context = createContext({ gameAutoCollect: false, gameVoiceAdvisorEnabled: true })
+    const { channels, ipc } = createFakeIpc()
+    registerGameIpc(context, ipc)
+    vi.spyOn(GameVoiceAdvisor.prototype, 'start').mockRejectedValueOnce(new Error('probe unavailable'))
+
+    const result = await invoke<{
+      ok: boolean
+      voiceAdvisor?: { enabled: boolean; running: boolean; message?: string }
+    }>(channels, 'game:launch', gamePath)
+
+    expect(gameMocks.launchGame).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({
+      ok: true,
+      voiceAdvisor: { enabled: true, running: false, message: 'probe unavailable' },
+    })
+  })
+
+  it('关闭语音提醒后启动游戏不会附加语音探针', async () => {
+    const context = createContext({ gameAutoCollect: false, gameVoiceAdvisorEnabled: false })
+    const { channels, ipc } = createFakeIpc()
+    registerGameIpc(context, ipc)
+    const startVoice = vi.spyOn(GameVoiceAdvisor.prototype, 'start')
+
+    const result = await invoke<{
+      ok: boolean
+      voiceAdvisor?: { enabled: boolean; running: boolean }
+    }>(channels, 'game:launch', gamePath)
+
+    expect(gameMocks.launchGame).toHaveBeenCalledTimes(1)
+    expect(startVoice).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ ok: true, voiceAdvisor: { enabled: false, running: false } })
+  })
+})

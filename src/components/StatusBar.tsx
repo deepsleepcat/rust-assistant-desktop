@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { getEditorSaveStatus, subscribeEditorSaveStatus } from '../features/editor/EditorAutosaveRecovery'
 import { useWorkspaceStore } from '../stores/workspace'
 import { truncateMiddle } from '../utils/paths'
 import { surfaceLabel } from './desktop/shellContract'
@@ -16,6 +17,7 @@ export function StatusBar() {
   const setGitPanelOpen = useWorkspaceStore((s) => s.setGitPanelOpen)
   const refreshGitSummary = useWorkspaceStore((s) => s.refreshGitSummary)
   const dirtyCount = openTabs.filter((tab) => tab.dirty).length
+  const saveStatus = useSyncExternalStore(subscribeEditorSaveStatus, getEditorSaveStatus, getEditorSaveStatus)
 
   // feat/git-visual-center：编辑面切换项目时刷新状态栏 Git 摘要
   useEffect(() => {
@@ -41,6 +43,7 @@ export function StatusBar() {
         <span className="sb-item">{activeTab ? (activeTab.hasBom ? 'UTF-8 BOM' : 'UTF-8') : '—'}</span>
         <span className="sb-item">行 {editorPos.line}，列 {editorPos.col}</span>
         {dirtyCount > 0 && <span className="sb-item sb-dirty">未保存 {dirtyCount}</span>}
+        {saveStatus !== 'idle' && <span className="sb-item" aria-live="polite">{saveStatus === 'saving' ? '自动保存中…' : saveStatus === 'saved' ? '已自动保存' : '保存失败或需处理外部改动'}</span>}
         {gitSummary?.available && (
           <button
             type="button"

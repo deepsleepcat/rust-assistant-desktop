@@ -237,7 +237,10 @@ export const LAUNCH_FAIL_FAST_WINDOW_MS = 1200
  * unhandled 'error' 打崩主进程。
  * Windows GUI：windowsHide 必须为 false——隐藏启动（STARTUPINFO wShowWindow=SW_HIDE）
  * 会让 LWJGL 游戏主窗口以不可见状态创建：进程存活、游戏在读条/运行，但用户看不到窗口。 */
-export async function launchGame(gamePath: string): Promise<{ ok: boolean; message?: string }> {
+export async function launchGame(
+  gamePath: string,
+  onExit?: (code: number | null, signal: NodeJS.Signals | null) => void,
+): Promise<{ ok: boolean; message?: string; pid?: number }> {
   if (!(await looksLikeGameDir(gamePath))) return { ok: false, message: '不是有效的铁锈战争安装目录（缺少 assets/units）' }
   const exe = await findGameExe(gamePath)
   if (!exe) return { ok: false, message: '在游戏目录中未找到可执行文件（Rusted Warfare.exe）' }
@@ -245,7 +248,7 @@ export async function launchGame(gamePath: string): Promise<{ ok: boolean; messa
     let child: ReturnType<typeof spawn>
     let settled = false
     let failFastTimer: ReturnType<typeof setTimeout> | undefined
-    const settle = (result: { ok: boolean; message?: string }): void => {
+    const settle = (result: { ok: boolean; message?: string; pid?: number }): void => {
       if (settled) return
       settled = true
       if (failFastTimer !== undefined) clearTimeout(failFastTimer)
@@ -263,6 +266,7 @@ export async function launchGame(gamePath: string): Promise<{ ok: boolean; messa
     // 快速非 0 退出（含信号终止）= 启动失败。退出码 0 不误报：
     // 启动器可能只是转交子进程后自身正常退出；窗口外的退出属于游戏正常运行期。
     child.once('exit', (code, signal) => {
+      onExit?.(code, signal)
       if (settled || code === 0) return
       const detail = code === null ? `信号 ${signal ?? '未知'}` : `退出码 ${code}`
       settle({ ok: false, message: `启动失败：游戏进程很快退出（${detail}）` })
@@ -270,7 +274,7 @@ export async function launchGame(gamePath: string): Promise<{ ok: boolean; messa
     child.once('spawn', () => {
       child.unref() // 不阻塞主进程退出
       // 短窗口内确认没有快速非 0 退出后再报成功
-      failFastTimer = setTimeout(() => settle({ ok: true }), LAUNCH_FAIL_FAST_WINDOW_MS)
+      failFastTimer = setTimeout(() => settle({ ok: true, pid: child.pid ?? undefined }), LAUNCH_FAIL_FAST_WINDOW_MS)
     })
   })
 }

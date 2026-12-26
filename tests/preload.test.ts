@@ -137,6 +137,8 @@ describe('preload 桥契约', () => {
     const game = a.game as Record<string, (...x: unknown[]) => Promise<unknown>>
     await game.importMod('g', 'm.rwmod', 'r')
     expect(mocks.invoke).toHaveBeenLastCalledWith('game:importMod', 'g', 'm.rwmod', 'r')
+    await game.setVoiceAdvisor(true)
+    expect(mocks.invoke).toHaveBeenLastCalledWith('game:voiceAdvisor', true)
     const git = a.git as Record<string, (...x: unknown[]) => Promise<unknown>>
     await git.restore('r', 'units/a.ini', 'HEAD')
     expect(mocks.invoke).toHaveBeenLastCalledWith('git:restore', 'r', 'units/a.ini', 'HEAD')

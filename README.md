@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/deepsleepcat/rust-assistant-desktop/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/deepsleepcat/rust-assistant-desktop?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=c0392b"></a>
   <img alt="运行平台" src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E5%B9%B3%E5%8F%B0-Windows%2010%2F11-0078d4">
-  <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/github/license/deepsleepcat/rust-assistant-desktop?label=%E8%AE%B8%E5%8F%AF%E8%AF%81&color=2f855a"></a>
+  <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-MIT%20%2B%20NO%20CLAUDE-red"></a>
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="powered by dsh" src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white"></a>
   <a href="https://github.com/openai/codex"><img alt="built with Codex" src="https://img.shields.io/badge/built_with-Codex-412991?style=flat-square"></a>
   <a href="https://www.anthropic.com/claude-code"><img alt="built with Claude Code" src="https://img.shields.io/badge/built_with-Claude_Code-D97757?style=flat-square"></a>
@@ -122,7 +122,7 @@ QQ 群：**1104148783** —— 使用问题、模组开发交流与版本更新�
 
 ## 许可证
 
-[GNU GPL v3.0](LICENSE)。代码表数据来自 Rusted Warfare Mod Support（1.15 官方数据）与铁锈工坊数据，随本项目一并以 GPL-3.0 分发。
+[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。这是带 Anthropic/Claude 排除条款的自定义许可证，不属于 OSI 认可的开源许可证。第三方代码、数据和资源仍以各自附带的许可证或授权为准。
 
 ## 更新与安全说明
 

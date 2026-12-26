@@ -332,6 +332,37 @@ body.ra-compact .community-account-btn span { display: none; }
 .setting-row select, .setting-row input[type="text"], .setting-row input[type="password"], .settings-api-key { max-width: 100%; min-width: 0; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-input); color: var(--text-primary); font: 13px var(--font-ui); }
 .settings-api-key { width: min(260px, 100%); }
 .settings-api-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+
+.game-run-status {
+  position: fixed;
+  right: 18px;
+  bottom: 42px;
+  z-index: 260;
+  width: min(430px, calc(100vw - 36px));
+  max-height: min(58vh, 560px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-lg);
+}
+.game-run-status-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px 9px 13px; border-bottom: 1px solid var(--divider); background: var(--surface-1); }
+.game-run-status-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.game-run-state { padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
+.game-run-state-exited { background: var(--surface-hover); color: var(--text-secondary); }
+.game-run-state-log-unavailable, .game-run-state-failed { background: var(--danger-bg); color: var(--danger); }
+.game-run-status-body { display: flex; flex-direction: column; gap: 8px; max-height: calc(min(58vh, 560px) - 48px); overflow: auto; padding: 10px 12px 12px; }
+.game-run-meta { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--text-muted); font-size: 11px; }
+.game-run-meta span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-run-errors { display: flex; flex-direction: column; gap: 7px; }
+.game-run-error { padding: 8px 9px; border: 1px solid var(--divider); border-left: 3px solid var(--danger); border-radius: var(--radius-sm); background: var(--surface-1); }
+.game-run-error-warning { border-left-color: var(--warning); }
+.game-run-error-message { color: var(--text-primary); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.game-run-error-location { margin-top: 4px; color: var(--text-secondary); font: 11px var(--font-mono); overflow-wrap: anywhere; }
+.game-run-error-actions { display: flex; align-items: center; margin-top: 7px; }
+.game-run-no-jump, .game-run-empty { color: var(--text-muted); font-size: 11px; }
+@media (max-width: 700px) { .game-run-status { right: 10px; bottom: 42px; width: min(430px, calc(100vw - 20px)); } }
+
 .setting-row input[type="range"] { accent-color: var(--accent); }
 .seg-group { display: inline-flex; max-width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-input); }
 .seg-group button { min-width: 0; padding: 6px 11px; border: 0; background: transparent; color: var(--text-secondary); font: 12px var(--font-ui); cursor: pointer; }

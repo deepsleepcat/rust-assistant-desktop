@@ -69,7 +69,7 @@ export interface IpcContext {
   }
   /** 窗口访问（app:flush-done 销毁窗口用；测试注入假实现） */
   windows: {
-    getAllWindows: () => Array<{ isDestroyed(): boolean; destroy(): void; webContents?: Pick<WebContents, 'isDestroyed' | 'mainFrame' | 'getURL'> }>
+    getAllWindows: () => Array<{ isDestroyed(): boolean; destroy(): void; webContents?: Pick<WebContents, 'isDestroyed' | 'mainFrame' | 'getURL' | 'send'> }>
   }
   /**
    * M42：执行 .js/.mjs/.cjs 入口的引擎 DLC 时用的 JS 运行时。

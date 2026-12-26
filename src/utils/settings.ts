@@ -76,6 +76,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cursorEffectColor: '#000000',
   /** M8：铁锈战争安装目录（用户手动配置；自动检测作为兜底） */
   gamePath: '',
+  gameAutoCollect: true,
+  gameVoiceAdvisorEnabled: true,
   /** M10：语义检查器开关（默认全部开启） */
   semanticCheckers: defaultSemanticCheckerConfig(),
   /** M11：当前项目目标游戏版本（空 = 跟随最新） */
@@ -148,6 +150,8 @@ export function sanitizeSettings(input: unknown): AppSettings {
         ? raw.cursorEffectColor
         : DEFAULT_SETTINGS.cursorEffectColor,
     gamePath: typeof raw.gamePath === 'string' ? raw.gamePath.trim() : DEFAULT_SETTINGS.gamePath,
+    gameAutoCollect: typeof raw.gameAutoCollect === 'boolean' ? raw.gameAutoCollect : DEFAULT_SETTINGS.gameAutoCollect,
+    gameVoiceAdvisorEnabled: typeof raw.gameVoiceAdvisorEnabled === 'boolean' ? raw.gameVoiceAdvisorEnabled : DEFAULT_SETTINGS.gameVoiceAdvisorEnabled,
     semanticCheckers: sanitizeCheckerConfig(raw.semanticCheckers),
     targetGameVersion: typeof raw.targetGameVersion === 'string' ? raw.targetGameVersion.trim() : DEFAULT_SETTINGS.targetGameVersion,
     gameLastCheck: sanitizeLastCheck(raw.gameLastCheck),

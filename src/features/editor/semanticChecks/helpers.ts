@@ -48,9 +48,9 @@ const SECTION_RE = /^\s*\[(.+?)\]\s*(?:#.*)?$/
  * 值里的冒号会把键截断）。 */
 const KV_RE = /^([^:#：][^:：]*?)\s*(?::|：|=)\s*(.*)$/
 
-/** 剥离行内注释（与 rustLint.stripInlineComment 同规则） */
+/** 保留值中的 #：游戏只把整行首个非空字符为 # 的行当注释。 */
 export function stripInlineComment(value: string): string {
-  return value.replace(/[ \t]+#.*$/, '').trim()
+  return value.trim()
 }
 
 /** 单趟解析全文：行数组（保留原文）、节索引（含节内键值行）、全部键值行 */
@@ -66,15 +66,14 @@ export function parseIni(content: string): ParsedIni {
     const text = lines[i]
     const trimmed = text.trim()
     if (inString) {
-      // 串内：任何行（含 # 注释行——引擎串内照样扫描闭合符）出现 """ 即闭合
-      if (trimmed.includes('"""')) inString = false
+      // 引擎按三引号出现次数的奇偶翻转状态；一行出现两次时仍在串内。
+      if (((trimmed.match(/"""/g) ?? []).length % 2) === 1) inString = false
       continue
     }
     // 非注释行出现 """ 即进入多行字符串（引擎：注释行整行跳过，不触发）。
     // 同一行开闭（key: """text"""）不算进入多行串——第二个 """ 即闭合符
     if (!trimmed.startsWith('#') && trimmed.includes('"""')) {
-      const first = trimmed.indexOf('"""')
-      if (trimmed.indexOf('"""', first + 3) === -1) inString = true
+      if (((trimmed.match(/"""/g) ?? []).length % 2) === 1) inString = true
       continue
     }
     const sec = SECTION_RE.exec(text)

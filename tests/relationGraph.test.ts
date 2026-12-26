@@ -2,7 +2,7 @@
  * 模组关系图（M20，P2 任务 4）测试：单位 → 图片/音效/弹体/炮塔引用提取、
  * 悬空引用标记、跨模组引用（ROOT:/CUSTOM:/SHARED:）、多帧/多行去重。
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildRelationGraph } from '../src/features/graph/relationGraph'
 
 function fakeBridge(files: Record<string, string>) {
@@ -13,11 +13,14 @@ function fakeBridge(files: Record<string, string>) {
       scanResources: async () => ({
         files: [...Object.keys(files), 'images/rifle.png', 'sounds/shoot.ogg'],
         unitNames: ['步枪兵', '坦克'],
+        contents: { ...files },
       }),
     },
     project: {
-      // 真实桥要求项目内绝对路径：fake 把前缀剥掉模拟
-      readFile: async (_root: string, file: string) => ({ content: files[file.replace(/^\/fake\/root\//, '')] ?? '' }),
+      // 关系图应复用 scanResources 已读取的内容，避免逐文件 IPC 回读。
+      readFile: async () => {
+        throw new Error('relation graph should not read files one by one')
+      },
     },
   }
 }
@@ -62,6 +65,7 @@ describe('buildRelationGraph', () => {
     const unit = g.units[0]
     expect(unit.name).toBe('步枪兵')
     expect(unit.file).toBe('units/rifle.ini')
+    expect(g.definitions).toContainEqual({ file: 'units/rifle.ini', name: '步枪兵', line: 2 })
 
     const image = unit.refs.find((r) => r.kind === 'image' && r.target === 'images/rifle.png')
     expect(image).toBeDefined()
@@ -176,5 +180,18 @@ image_shadow: \${shadow}_1.png
     // 参数段与 *数量 不残留成引用名（旧实现按裸逗号拆，maxSpawnLimit=1) 会误标红）
     expect(targets.some((t) => t.includes('spawnChance'))).toBe(false)
     expect(targets.some((t) => t.includes('*'))).toBe(false)
+  })
+
+  it('批量文本未包含文件时仍通过单文件读取补齐关系图', async () => {
+    const readFile = vi.fn(async () => ({ content: '[core]\nname: Fallback\n[graphics]\nimage: images/fallback.png\n' }))
+    const graph = await buildRelationGraph('/fake/root', {}, {
+      mod: {
+        scanResources: async () => ({ files: ['units/fallback.ini', 'images/fallback.png'], unitNames: ['Fallback'], contents: {} }),
+      },
+      project: { readFile },
+    })
+    expect(readFile).toHaveBeenCalledTimes(1)
+    expect(graph.definitions).toContainEqual({ file: 'units/fallback.ini', name: 'Fallback', line: 2 })
+    expect(graph.units[0]?.refs.some((ref) => ref.target === 'images/fallback.png')).toBe(true)
   })
 })

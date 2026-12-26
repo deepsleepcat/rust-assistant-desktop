@@ -2,7 +2,7 @@
   "name": "rust-assistant-desktop",
   "version": "0.7.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "LicenseRef-MITNC-1.0",
   "description": "铁锈工坊 · 铁锈战争模组开发工作台（电脑版）",
   "main": "dist-electron/electron/main.js",
   "engines": {
@@ -75,11 +75,13 @@
       "dist-electron/**",
       "public/**",
       "build/icon.ico",
+      "LICENSE",
       "vendor/pi/LICENSE",
       "package.json"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "public/agents/**"
     ],
     "win": {
       "target": [

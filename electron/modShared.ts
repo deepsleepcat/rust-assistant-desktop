@@ -24,6 +24,12 @@ export async function readTextLimited(file: string): Promise<string> {
   return fs.readFile(file, 'utf8').catch(() => '')
 }
 
+export async function readTextLimitedWithStat(file: string): Promise<{ content: string; mtimeMs: number }> {
+  const st = await fs.stat(file).catch(() => null)
+  if (!st || st.size > MAX_SCAN_READ_SIZE) return { content: '', mtimeMs: 0 }
+  return { content: await fs.readFile(file, 'utf8').catch(() => ''), mtimeMs: st.mtimeMs }
+}
+
 export async function exists(file: string): Promise<boolean> {
   try {
     await fs.access(file)

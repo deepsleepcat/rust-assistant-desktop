@@ -112,6 +112,48 @@ describe('设置清洗', () => {
     expect(off.cursorEffectColor).toBe('#000000')
   })
 
+  it('实时对局数据自动采集默认开启，兼容旧设置并保存用户选择', async () => {
+    expect(DEFAULT_SETTINGS.gameAutoCollect).toBe(true)
+    expect(sanitizeSettings({}).gameAutoCollect).toBe(true)
+    expect(sanitizeSettings({ gameAutoCollect: false }).gameAutoCollect).toBe(false)
+    expect(sanitizeSettings({ gameAutoCollect: true }).gameAutoCollect).toBe(true)
+    expect(sanitizeSettings({ gameAutoCollect: 'false' }).gameAutoCollect).toBe(true)
+
+    const bridge = createMockBridge()
+    const saved = new Map<string, unknown>()
+    bridge.store.get = async (key) => saved.get(key) ?? null
+    bridge.store.set = async (key, value) => { saved.set(key, JSON.parse(JSON.stringify(value))) }
+    const store = createWorkspaceStore(bridge)
+    await store.getState().init()
+    store.getState().updateSettings({ gameAutoCollect: false })
+    await store.getState().flushPersist()
+
+    const restored = createWorkspaceStore(bridge)
+    await restored.getState().init()
+    expect(restored.getState().settings.gameAutoCollect).toBe(false)
+  })
+
+  it('游戏内语音提醒默认开启，兼容旧设置并保存用户选择', async () => {
+    expect(DEFAULT_SETTINGS.gameVoiceAdvisorEnabled).toBe(true)
+    expect(sanitizeSettings({}).gameVoiceAdvisorEnabled).toBe(true)
+    expect(sanitizeSettings({ gameVoiceAdvisorEnabled: false }).gameVoiceAdvisorEnabled).toBe(false)
+    expect(sanitizeSettings({ gameVoiceAdvisorEnabled: true }).gameVoiceAdvisorEnabled).toBe(true)
+    expect(sanitizeSettings({ gameVoiceAdvisorEnabled: 'false' }).gameVoiceAdvisorEnabled).toBe(true)
+
+    const bridge = createMockBridge()
+    const saved = new Map<string, unknown>()
+    bridge.store.get = async (key) => saved.get(key) ?? null
+    bridge.store.set = async (key, value) => { saved.set(key, JSON.parse(JSON.stringify(value))) }
+    const store = createWorkspaceStore(bridge)
+    await store.getState().init()
+    store.getState().updateSettings({ gameVoiceAdvisorEnabled: false })
+    await store.getState().flushPersist()
+
+    const restored = createWorkspaceStore(bridge)
+    await restored.getState().init()
+    expect(restored.getState().settings.gameVoiceAdvisorEnabled).toBe(false)
+  })
+
   it('clamp 正确处理 NaN 与边界', () => {
     expect(clamp(Number.NaN, 1, 10)).toBe(1)
     expect(clamp(0, 1, 10)).toBe(1)

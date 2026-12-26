@@ -171,9 +171,10 @@ export function registerModIpc(ctx: IpcContext, ipc: RegisterHandler): void {
   })
 
   // 扫描项目资源（文件列表 + 单位名），供编辑器补全联想
-  ipc('mod:scanResources', async (_event, rootPath: string) => {
+  ipc('mod:scanResources', async (_event, rootPath: string, options?: unknown) => {
     requireInsideRoot(ctx, rootPath, rootPath)
-    return scanResources(rootPath)
+    const includeText = typeof options === 'object' && options !== null && (options as { includeText?: unknown }).includeText === true
+    return scanResources(rootPath, { includeText })
   })
 
   // 单位库：扫描项目内全部单位概要

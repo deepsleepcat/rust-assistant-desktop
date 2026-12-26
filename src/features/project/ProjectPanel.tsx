@@ -17,6 +17,7 @@ import { BilingualLabel } from '../../components/BilingualLabel'
 import { PromptModal } from '../../components/Modal'
 import { PanelState } from '../../components/PanelState'
 import { formatRelativeTime } from '../../utils/conversation'
+import { BulkRenameModal, UnitRenameModal } from './BulkRenameModals'
 
 /** 排序树节点：文件夹始终优先，组内按所选字段（名称/类型/大小/修改时间） */
 function sortChildren(children: TreeNode[], sort: FileSort): TreeNode[] {
@@ -58,6 +59,8 @@ export function ProjectPanel() {
   const updateSettings = useWorkspaceStore((s) => s.updateSettings)
   const [dialog, setDialog] = useState<null | { kind: 'file' | 'folder'; parent: string }>(null)
   const [renaming, setRenaming] = useState<null | TreeNode>(null)
+  const [bulkRenameOpen, setBulkRenameOpen] = useState(false)
+  const [unitRenameOpen, setUnitRenameOpen] = useState(false)
   const [modMenu, setModMenu] = useState(false)
   const modMenuButton = useRef<HTMLButtonElement>(null)
   const [modMenuPosition, setModMenuPosition] = useState({ left: 0, top: 0 })
@@ -154,6 +157,8 @@ export function ProjectPanel() {
               <div className="mod-tools-menu project-tools-popover" aria-label="模组工具箱" style={{ left: modMenuPosition.left, top: modMenuPosition.top, maxHeight: `calc(100vh - ${modMenuPosition.top + 8}px)` }}>
                 <button onClick={() => { setModDialog('createMod'); setModMenu(false) }}><BilingualLabel zh="模组自述文件" en="Mod information" /></button>
                 <button onClick={() => { setModMenu(false); useWorkspaceStore.getState().setUnitLibraryOpen(true) }}><BilingualLabel zh="单位库" en="Unit library" /></button>
+                <button onClick={() => { setModMenu(false); setBulkRenameOpen(true) }}><BilingualLabel zh="批量重命名文件" en="Bulk rename files" /></button>
+                <button onClick={() => { setModMenu(false); setUnitRenameOpen(true) }}><BilingualLabel zh="重命名单位并更新引用" en="Rename unit and references" /></button>
                 <button onClick={() => { setModDialog('createUnit'); setModMenu(false) }}><BilingualLabel zh="新建单位" en="New unit" /></button>
                 <button className="mod-action-import" onClick={() => { setModMenu(false); void importModProject() }}><BilingualLabel zh="导入模组" en="Import mod" /></button>
                 <button className="mod-action-pack" onClick={() => { setModMenu(false); void packModProject() }}><BilingualLabel zh="打包模组" en="Pack mod" /></button>
@@ -265,6 +270,8 @@ export function ProjectPanel() {
           onClose={() => setDialog(null)}
         />
       )}
+      {bulkRenameOpen && <BulkRenameModal onClose={() => setBulkRenameOpen(false)} />}
+      {unitRenameOpen && <UnitRenameModal onClose={() => setUnitRenameOpen(false)} />}
       {renaming && (
         <PromptModal
           title={`重命名「${renaming.name}」`}

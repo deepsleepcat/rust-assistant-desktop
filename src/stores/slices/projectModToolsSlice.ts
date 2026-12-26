@@ -138,7 +138,7 @@ export function createModToolActions(ctx: ProjectSliceContext) {
           )
           // 自动启动游戏（不阻塞部署结果提示）
           void getBridge()
-            .game.launch(gamePath)
+            .game.launch(gamePath, project.rootPath)
             .then((r) => {
               if (!r.ok) get().notify(`启动游戏失败：${r.message}`)
             })

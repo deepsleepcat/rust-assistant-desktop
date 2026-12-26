@@ -108,7 +108,16 @@ const api: BridgeApi = {
       ipcRenderer.invoke('game:importSample', gamePath, targetRoot, opts),
     importMod: (gamePath: string, fileName: string, targetRoot: string) =>
       ipcRenderer.invoke('game:importMod', gamePath, fileName, targetRoot),
-    launch: (gamePath: string) => ipcRenderer.invoke('game:launch', gamePath),
+    launch: (gamePath: string, projectRoot?: string) => ipcRenderer.invoke('game:launch', gamePath, projectRoot),
+    status: () => ipcRenderer.invoke('game:status'),
+    readLog: () => ipcRenderer.invoke('game:readLog'),
+    setAutoCollect: (enabled: boolean) => ipcRenderer.invoke('game:autoCollect', enabled),
+    setVoiceAdvisor: (enabled: boolean) => ipcRenderer.invoke('game:voiceAdvisor', enabled),
+    onEvent: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data as never)
+      ipcRenderer.on('game:event', listener)
+      return () => ipcRenderer.removeListener('game:event', listener)
+    },
     openDir: (rootPath: string) => ipcRenderer.invoke('game:openDir', rootPath),
     preflight: (rootPath: string) => ipcRenderer.invoke('game:preflight', rootPath),
     readAssetImage: (gamePath: string, relPath: string) => ipcRenderer.invoke('game:readAssetImage', gamePath, relPath),
@@ -130,7 +139,7 @@ const api: BridgeApi = {
     check: (rootPath: string) => ipcRenderer.invoke('mod:check', rootPath),
     readModInfo: (rootPath: string) => ipcRenderer.invoke('mod:readModInfo', rootPath),
     writeModInfo: (rootPath: string, data: unknown) => ipcRenderer.invoke('mod:writeModInfo', rootPath, data),
-    scanResources: (rootPath: string) => ipcRenderer.invoke('mod:scanResources', rootPath),
+    scanResources: (rootPath: string, options?: import('../src/types/bridge').ScanResourcesOptions) => ipcRenderer.invoke('mod:scanResources', rootPath, options),
     scanUnits: (rootPath: string) => ipcRenderer.invoke('mod:scanUnits', rootPath),
     optimizeScan: (rootPath: string) => ipcRenderer.invoke('mod:optimizeScan', rootPath),
     optimizeApply: (rootPath: string, ids: string[]) => ipcRenderer.invoke('mod:optimizeApply', rootPath, ids),

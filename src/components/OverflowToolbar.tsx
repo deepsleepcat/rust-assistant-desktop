@@ -159,6 +159,7 @@ export function OverflowToolbar({ actions, overflowLabel = '更多' }: OverflowT
       <div
         ref={measureRef}
         aria-hidden="true"
+        className="toolbar-measure"
         style={{ position: 'absolute', left: 0, top: 0, visibility: 'hidden', display: 'flex', gap: 4, pointerEvents: 'none' }}
       >
         {renderGrouped(actions)}

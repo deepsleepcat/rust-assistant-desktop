@@ -66,12 +66,12 @@ async function launchDetectedGame(gamePath: string): Promise<void> {
   const store = useWorkspaceStore.getState()
   store.notify('正在启动游戏…')
   try {
-    const result = await getBridge().game.launch(gamePath)
+    const result = await getBridge().game.launch(gamePath, store.activeProjectId ? store.projects.find((item) => item.id === store.activeProjectId)?.rootPath : undefined)
     if (!result.ok) {
       store.notify(`启动游戏失败：${result.message ?? '未知原因'}`)
       return
     }
-    store.notify('游戏已启动')
+    store.notify(result.voiceAdvisor?.message ? `游戏已启动，语音提醒未能启动：${result.voiceAdvisor.message}` : '游戏已启动')
   } catch (error) {
     store.notify(`启动游戏失败：${error instanceof Error ? error.message : String(error)}`)
   }

@@ -185,7 +185,8 @@
 /* 编辑器操作行：按钮底色与编辑区一致（var(--editor)），去掉逐钮 4% 微色阶；
    激活态也不再铺 accent 浅底，只用文字颜色区分。hover 仅保留一次性反馈。
    统一最小宽度：按钮 hover/点击区域不再因“预览”这类两字标签而变窄。 */
-.editor-head-row.actions > .toolbar > .btn { background: var(--editor); border-color: transparent; box-shadow: none; min-width: 88px; justify-content: center; }
+.editor-head-row.actions > .toolbar > .btn,
+.editor-head-row.actions > .toolbar > .toolbar-measure .btn { background: var(--editor); border-color: transparent; box-shadow: none; min-width: 88px; justify-content: center; }
 .editor-head-row.actions > .toolbar > .btn:hover { background: var(--surface-hover); border-color: transparent; }
 .editor-head-row.actions > .toolbar > .btn.primary { background: var(--editor); color: var(--accent); font-weight: 600; box-shadow: none; }
 .editor-head-row.actions > .toolbar > .btn.primary:hover { background: var(--surface-hover); color: var(--accent); }

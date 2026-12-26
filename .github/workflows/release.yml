@@ -42,6 +42,12 @@ jobs:
         shell: bash
         run: python -m pip install openpyxl
 
+      - name: 安装 Rust 稳定工具链
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 语音播放器 Rust 单元测试
+        run: cargo test --manifest-path integration/rust-voice/Cargo.toml
+
       - name: 测试（单元测试全绿才出包）
         run: npx vitest run
 

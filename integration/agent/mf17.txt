@@ -1,0 +1,3 @@
+Agent-Class: rwagent.AgentV17
+Can-Redefine-Classes: false
+Can-Retransform-Classes: true

@@ -13,6 +13,7 @@ import { BUILTIN_UNITS } from '../editor/semanticChecks/helpers'
 import { splitTopLevelConfigValue } from '../../services/configSyntax'
 import { loadCodeData } from '../../services/codeData'
 import { joinProjectPath } from '../../utils/projectPath'
+import type { ScanResourcesOptions, ScanResourcesResult } from '../../types/bridge'
 
 export type RefKind = 'image' | 'audio' | 'unit' | 'turret'
 
@@ -34,7 +35,15 @@ export interface UnitNode {
   file: string
   /** [core] name（缺失时回退文件名） */
   name: string
+  /** [core] name 的定义行（1 基） */
+  definitionLine: number
   refs: RefEdge[]
+}
+
+export interface UnitDefinition {
+  file: string
+  name: string
+  line: number
 }
 
 export interface MissingRef {
@@ -54,6 +63,7 @@ export interface CrossModRef {
 
 export interface RelationGraphData {
   units: UnitNode[]
+  definitions: UnitDefinition[]
   missingRefs: MissingRef[]
   crossModRefs: CrossModRef[]
   /** 全部引用边数（含缺失/跨模组） */
@@ -94,35 +104,49 @@ export interface RelationGraphOptions {
   onProgress?: (done: number, total: number) => void
 }
 
+type RelationGraphBridge = {
+  mod: { scanResources(root: string, options?: ScanResourcesOptions): Promise<ScanResourcesResult> }
+  project?: { readFile(root: string, file: string): Promise<{ content: string }> }
+}
+
 /** 构建关系图（bridge 依赖注入；缺省从桥服务读取） */
 export async function buildRelationGraph(
   rootPath: string,
   options: RelationGraphOptions = {},
-  bridgeOverride?: { mod: { scanResources(root: string): Promise<{ files: string[]; unitNames: string[] }> }; project: { readFile(root: string, file: string): Promise<{ content: string }> } },
+  bridgeOverride?: RelationGraphBridge,
 ): Promise<RelationGraphData> {
-  const bridge = bridgeOverride ?? (await import('../../services/bridge')).getBridge()
+  const bridge: RelationGraphBridge = bridgeOverride ?? (await import('../../services/bridge')).getBridge()
   // sectionEnName 内部节名表依赖代码表数据（中文节名 [核心]→core 回译）：
   // 编辑器挂载时通常已加载，关系图作为首个操作时补一次（幂等）
   await loadCodeData()
-  const scan = await bridge.mod.scanResources(rootPath)
+  const scan = await bridge.mod.scanResources(rootPath, { includeText: true })
   const files = scan.files ?? []
   const iniFiles = files.filter((f) => /\.(ini|template)$/i.test(f))
   const fileSet = new Set(files.map((f) => f.toLowerCase()))
   const unitNames = new Set((scan.unitNames ?? []).map((n) => n.toLowerCase()))
 
   const units: UnitNode[] = []
+  const definitions: UnitDefinition[] = []
   const missingRefs: MissingRef[] = []
   const crossModMap = new Map<string, CrossModRef>()
 
   async function scanOne(file: string): Promise<void> {
-    // bridge fs 通道要求项目内绝对路径（相对路径会被主进程拒绝）
-    const content = await bridge.project.readFile(rootPath, joinProjectPath(rootPath, file)).then((r) => r.content).catch(() => '')
+    let content = ''
+    if (scan.contents && Object.prototype.hasOwnProperty.call(scan.contents, file)) {
+      content = scan.contents[file]
+    } else if (bridge.project) {
+      // 超出批量文本额度的文件按旧方式读取，避免大型项目结果不完整。
+      content = await bridge.project.readFile(rootPath, joinProjectPath(rootPath, file)).then((r) => r.content).catch(() => '')
+    }
     if (!content || content.length > MAX_FILE_CHARS) return
     const ini = parseIni(content)
     // 单位判定：存在 [core] 节（名称缺失回退文件名——名称缺失本身由检查器报）
     const core = ini.sections.find((s) => sectionEnName(s, undefined) === 'core')
     if (!core) return
-    const name = core.kvs.find((kv) => toEnKey(kv.key, undefined).toLowerCase() === 'name')?.value.trim() || file.replace(/\\/g, '/').split('/').pop() || file
+    const nameKv = core.kvs.find((kv) => toEnKey(kv.key, undefined).toLowerCase() === 'name')
+    const name = nameKv?.value.trim() || file.replace(/\\/g, '/').split('/').pop() || file
+    const definitionLine = nameKv?.line ?? core.startLine
+    definitions.push({ file, name, line: definitionLine })
     const refs = new Map<string, RefEdge>()
 
     const addRef = (kind: RefKind, target: string, line: number) => {
@@ -186,7 +210,7 @@ export async function buildRelationGraph(
       }
     }
     if (refs.size > 0) {
-      units.push({ file, name, refs: [...refs.values()].map((r) => ({ ...r, lines: [...r.lines].sort((a, b) => a - b) })) })
+      units.push({ file, name, definitionLine, refs: [...refs.values()].map((r) => ({ ...r, lines: [...r.lines].sort((a, b) => a - b) })) })
     }
   }
 
@@ -197,9 +221,10 @@ export async function buildRelationGraph(
   }
 
   units.sort((a, b) => a.name.localeCompare(b.name, 'zh'))
+  definitions.sort((a, b) => a.name.localeCompare(b.name, 'zh'))
   missingRefs.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   const crossModRefs = [...crossModMap.values()].sort((a, b) => b.count - a.count)
   const totalRefs = units.reduce((sum, u) => sum + u.refs.length, 0)
 
-  return { units, missingRefs, crossModRefs, totalRefs }
+  return { units, definitions, missingRefs, crossModRefs, totalRefs }
 }

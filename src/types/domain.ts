@@ -91,6 +91,10 @@ export interface AppSettings {
   cursorEffectColor: string
   /** M8：铁锈战争安装目录（用户手动配置；自动检测作为兜底） */
   gamePath: string
+  /** 实时对局数据自动采集；默认开启，记录保存在本机 */
+  gameAutoCollect: boolean
+  /** 游戏内被动语音提醒；启动游戏后自动附加只读探针并播放本地语音 */
+  gameVoiceAdvisorEnabled: boolean
   /** M10：语义检查器开关（ruleId → 是否启用；缺省全部开启） */
   semanticCheckers: Record<string, boolean>
   /** M11：当前项目目标游戏版本（版本兼容提示用；空 = 跟随最新） */

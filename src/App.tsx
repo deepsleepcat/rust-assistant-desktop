@@ -32,6 +32,8 @@ import { GitInfoModal } from './features/project/GitInfoModal'
 import { UnitLibraryModal } from './features/editor/UnitLibraryModal'
 import { ValueTypeModal } from './features/settings/ValueTypeModal'
 import { CursorEffect } from './components/CursorEffect'
+import { GameRunStatus } from './features/game/GameRunStatus'
+import { EditorAutosaveRecovery, flushEditorRecovery } from './features/editor/EditorAutosaveRecovery'
 import { LogoR } from './components/LogoR'
 
 interface StartupScreenProps {
@@ -179,9 +181,8 @@ export function App() {
   // 完成后向主进程确认，主进程再销毁窗口
   useEffect(() => {
     return getBridge().app.onBeforeClose(() => {
-      void useWorkspaceStore
-        .getState()
-        .flushPersist()
+      void flushEditorRecovery()
+        .then(() => useWorkspaceStore.getState().flushPersist())
         .catch((err) => {
           // 落盘失败要可感知（如 store 超限被主进程拒绝）：提示用户，避免静默丢对话/项目记录。
           // 退出瞬间 toast 不可见——同时写 console.error 留痕
@@ -212,6 +213,7 @@ export function App() {
     <div className={`app${settings.background.kind !== 'none' ? ' has-backdrop' : ''}`} data-surface={activeSurface}>
       <Backdrop />
       <CloudBagAutoSyncService />
+      <EditorAutosaveRecovery />
       {settings.cursorEffect && <CursorEffect intensity={settings.cursorEffectIntensity} color={settings.cursorEffectColor} />}
 
       <DesktopShell mainRef={mainSlotRef}>
@@ -303,6 +305,7 @@ export function App() {
       <ApprovalDialog />
 
       {toast && <div className="toast">{toast}</div>}
+      <GameRunStatus />
 
       {!isElectron && (
         <div

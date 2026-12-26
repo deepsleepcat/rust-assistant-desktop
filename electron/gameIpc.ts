@@ -9,6 +9,10 @@ import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
 import { isPathInside, normalizePath } from './paths'
 import { detectGameDir, importOfficialUnits, launchGame, openDir, preflightCheck, readGameAssetImage } from './game'
+import { GameMonitor } from './gameMonitor'
+import { GameCollector, type GameCollectorStatus } from './gameCollector'
+import { GameVoiceAdvisor } from './gameVoiceAdvisor'
+import type { GameEvent, GameRunSession } from '../src/types/bridge'
 import { importModBuffer } from './modTools'
 import { exists, registerRoot } from './projectTrust'
 
@@ -17,8 +21,154 @@ function assertInsideDir(base: string, target: string): void {
   if (!isPathInside(path.resolve(base), target)) throw new Error('目标路径超出项目目录范围，拒绝访问')
 }
 
+interface GameRuntime {
+  monitor: GameMonitor
+  unsubscribe: () => void
+  collector: GameCollector | null
+  voiceAdvisor: GameVoiceAdvisor
+  gamePath: string | null
+  collectionRevision: number
+}
+
+const monitorStates = new WeakMap<IpcContext, GameRuntime>()
+
+function getGameRuntime(ctx: IpcContext): GameRuntime {
+  const existing = monitorStates.get(ctx)
+  if (existing) return existing
+  const monitor = new GameMonitor()
+  const runtime: GameRuntime = { monitor, unsubscribe: () => undefined, collector: null, voiceAdvisor: new GameVoiceAdvisor(), gamePath: null, collectionRevision: 0 }
+  runtime.unsubscribe = monitor.onEvent((event: GameEvent) => {
+    if (event.session.endedAt !== null) {
+      if (runtime.collector) {
+        runtime.collectionRevision += 1
+        const collector = runtime.collector
+        runtime.collector = null
+        void collector.finish('completed')
+      }
+      runtime.voiceAdvisor.stop()
+    }
+    for (const window of ctx.windows.getAllWindows()) {
+      const contents = window.webContents
+      if (!contents || contents.isDestroyed() || !contents.send) continue
+      contents.send('game:event', event)
+    }
+  })
+  monitorStates.set(ctx, runtime)
+  process.once('exit', () => runtime.voiceAdvisor.stop())
+  return runtime
+}
+
+interface AgentResources {
+  jar: string
+  attachClass: string
+  voiceClient: string
+  voiceWorkingDirectory: string
+}
+
+async function agentResources(): Promise<AgentResources> {
+  const candidates = [
+    path.join(process.resourcesPath, 'app.asar.unpacked', 'public', 'agents'),
+    path.resolve(__dirname, '../../public/agents'),
+  ]
+  for (const dir of candidates) {
+    const resources = {
+      jar: path.join(dir, 'rw-agent17-voice.jar'),
+      attachClass: path.join(dir, 'Attach.class'),
+      voiceClient: path.join(dir, 'rust-voice.exe'),
+      voiceWorkingDirectory: dir,
+    }
+    try {
+      await Promise.all([
+        fs.access(resources.jar),
+        fs.access(resources.attachClass),
+        fs.access(resources.voiceClient),
+        fs.access(path.join(dir, 'assets', 'build_complete.wav')),
+        fs.access(path.join(dir, 'assets', 'unit_produced.wav')),
+        fs.access(path.join(dir, 'assets', 'enemy_damage.wav')),
+        fs.access(path.join(dir, 'assets', 'enemy_spotted.wav')),
+      ])
+      return resources
+    } catch { /* try the next packaged location */ }
+  }
+  throw new Error('voice_probe_resources_missing')
+}
+
+function mapCollectorStatus(status: GameCollectorStatus): GameRunSession['collection']['status'] {
+  if (status === 'running') return 'recording'
+  if (status === 'failed') return 'failed'
+  if (status === 'stopped' || status === 'completed') return 'stopped'
+  return 'attaching'
+}
+
+async function startVoiceAdvisor(runtime: GameRuntime): Promise<void> {
+  const session = runtime.monitor.getSession()
+  if (!session || session.state !== 'running' || !session.pid || !runtime.gamePath) return
+  const resources = await agentResources()
+  await runtime.voiceAdvisor.start({
+    pid: session.pid,
+    javaExe: path.join(runtime.gamePath, 'jvm64', 'bin', 'java.exe'),
+    agentJar: resources.jar,
+    attachClass: resources.attachClass,
+    voiceClient: resources.voiceClient,
+    voiceWorkingDirectory: resources.voiceWorkingDirectory,
+  })
+}
+
+async function startCollector(ctx: IpcContext, runtime: GameRuntime): Promise<void> {
+  const session = runtime.monitor.getSession()
+  if (!session || session.state !== 'running' || !session.pid || !runtime.gamePath) return
+  if (runtime.collector) return
+  const revision = runtime.collectionRevision
+  runtime.monitor.setCollection('attaching')
+  try {
+    const resources = await agentResources()
+    if (revision !== runtime.collectionRevision) return
+    const javaExe = path.join(runtime.gamePath, 'jvm64', 'bin', 'java.exe')
+    const recordDir = path.join(ctx.app.getPath('userData'), 'game-records', session.sessionId)
+    const collector = new GameCollector({
+      onStatus: (status, errorCode) => runtime.monitor.setCollection(mapCollectorStatus(status), errorCode, recordDir),
+    })
+    runtime.collector = collector
+    const startedAt = new Date(session.startedAt).toISOString()
+    await collector.start(
+      session.sessionId,
+      startedAt,
+      session.pid,
+      javaExe,
+      resources.jar,
+      resources.attachClass,
+      path.join(ctx.app.getPath('userData'), 'game-records'),
+    )
+    if (revision !== runtime.collectionRevision) {
+      if (runtime.collector === collector) runtime.collector = null
+      await collector.finish('stopped')
+      const settings = ctx.store.get('settings')
+      if (settings && typeof settings === 'object' && (settings as Record<string, unknown>).gameAutoCollect === true) {
+        void startCollector(ctx, runtime)
+      }
+      return
+    }
+    if (collector.getStatus() === 'failed' && runtime.collector === collector) runtime.collector = null
+  } catch {
+    if (revision === runtime.collectionRevision) {
+      runtime.collector = null
+      runtime.monitor.setCollection('failed', 'probe_resources_or_attach_failed')
+    }
+  }
+}
+
+async function stopCollector(runtime: GameRuntime, disabled = false): Promise<void> {
+  const collector = runtime.collector
+  runtime.collector = null
+  if (collector) await collector.finish(disabled ? 'stopped' : 'completed').catch(() => undefined)
+  runtime.monitor.setCollection(disabled ? 'disabled' : 'stopped')
+}
+
 /** 游戏集成：检测 / 导入官方单位 / 导入已装模组 / 启动 / 运行前检查 / 资产图片 */
 export function registerGameIpc(ctx: IpcContext, ipc: RegisterHandler): void {
+  const runtime = getGameRuntime(ctx)
+  const monitor = runtime.monitor
+
   ipc('game:detect', async (_event, configuredPath?: string) => {
     return detectGameDir(typeof configuredPath === 'string' && configuredPath ? configuredPath : undefined)
   })
@@ -90,10 +240,84 @@ export function registerGameIpc(ctx: IpcContext, ipc: RegisterHandler): void {
   // M12 试玩联动：启动游戏 / 打开目录 / 运行前检查。
   // 安全：launchGame 只接受通过 looksLikeGameDir 校验的目录；openDir 只接受
   // 已登记的项目根（打开任意目录无写风险，但保持「限制项目根」的一致性）
-  ipc('game:launch', async (_event, gamePath: unknown) => {
+  ipc('game:launch', async (_event, gamePath: unknown, projectRoot: unknown) => {
     if (typeof gamePath !== 'string' || !gamePath) return { ok: false, message: '请先在设置中配置游戏安装目录' }
-    return launchGame(gamePath)
+    const rawSettings = ctx.store.get('settings')
+    const settings = rawSettings && typeof rawSettings === 'object' ? rawSettings as Record<string, unknown> : {}
+    const autoCollect = typeof settings.gameAutoCollect === 'boolean' ? settings.gameAutoCollect : true
+    const voiceAdvisorEnabled = typeof settings.gameVoiceAdvisorEnabled === 'boolean' ? settings.gameVoiceAdvisorEnabled : true
+    const active = monitor.getSession()
+    if (active && (active.state === 'starting' || active.state === 'running')) {
+      if (!runtime.gamePath) runtime.gamePath = gamePath
+      let voiceAdvisorMessage: string | undefined
+      if (voiceAdvisorEnabled) {
+        try { await startVoiceAdvisor(runtime) } catch (error) { voiceAdvisorMessage = error instanceof Error ? error.message : String(error) }
+      }
+      return {
+        ok: true,
+        pid: active.pid ?? undefined,
+        message: '游戏已经在运行',
+        session: active,
+        voiceAdvisor: { enabled: voiceAdvisorEnabled, running: runtime.voiceAdvisor.isRunning(), message: voiceAdvisorMessage },
+      }
+    }
+    runtime.gamePath = gamePath
+    const root = typeof projectRoot === 'string' && projectRoot ? projectRoot : undefined
+    let monitorAttached = false
+    const exitState: { pending: { code: number | null } | null } = { pending: null }
+    const result = await launchGame(gamePath, (code) => {
+      if (monitorAttached) void monitor.reportExit(code)
+      else exitState.pending = { code }
+    })
+    if (!result.ok) return result
+    const session = await monitor.start(gamePath, result.pid, root)
+    monitorAttached = true
+    const pendingExit = exitState.pending
+    if (pendingExit) await monitor.reportExit(pendingExit.code)
+    if (autoCollect && !pendingExit) await startCollector(ctx, runtime)
+    let voiceAdvisorMessage: string | undefined
+    if (voiceAdvisorEnabled && !pendingExit) {
+      try { await startVoiceAdvisor(runtime) } catch (error) { voiceAdvisorMessage = error instanceof Error ? error.message : String(error) }
+    }
+    return {
+      ...result,
+      session: monitor.getSession() ?? session,
+      voiceAdvisor: { enabled: voiceAdvisorEnabled, running: runtime.voiceAdvisor.isRunning(), message: voiceAdvisorMessage },
+    }
   })
+
+  ipc('game:status', async () => monitor.getSession())
+
+  ipc('game:voiceAdvisor', async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') throw new Error('语音提醒开关值无效')
+    const previous = ctx.store.get('settings')
+    const settings = previous && typeof previous === 'object' ? previous as Record<string, unknown> : {}
+    await ctx.store.set('settings', { ...settings, gameVoiceAdvisorEnabled: enabled })
+    if (!enabled) {
+      runtime.voiceAdvisor.stop()
+      return { enabled: false, running: false }
+    }
+    try {
+      await startVoiceAdvisor(runtime)
+      return { enabled: true, running: runtime.voiceAdvisor.isRunning() }
+    } catch (error) {
+      return { enabled: true, running: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  ipc('game:autoCollect', async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') throw new Error('自动采集开关值无效')
+    const previous = ctx.store.get('settings')
+    const settings = previous && typeof previous === 'object' ? previous as Record<string, unknown> : {}
+    await ctx.store.set('settings', { ...settings, gameAutoCollect: enabled })
+    runtime.collectionRevision += 1
+    const active = monitor.getSession()
+    if (!enabled) await stopCollector(runtime, true)
+    else if (active?.state === 'running') await startCollector(ctx, runtime)
+    return monitor.getSession()
+  })
+
+  ipc('game:readLog', async () => monitor.readCurrent())
 
   ipc('game:openDir', async (_event, rootPath: unknown) => {
     if (typeof rootPath !== 'string' || !rootPath) return { ok: false, message: '目录为空' }

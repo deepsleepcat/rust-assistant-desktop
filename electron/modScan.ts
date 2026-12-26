@@ -7,7 +7,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { keyMap, parseIniSections } from './modIni'
-import { readTextLimited, resolveInside } from './modShared'
+import { readTextLimited, readTextLimitedWithStat, resolveInside } from './modShared'
 
 /** 打包时排除的垃圾文件/目录（按相对路径匹配） */
 export const PACK_EXCLUDE_PATTERNS: string[] = [
@@ -63,10 +63,25 @@ export function isDangerousExcluded(relPath: string): boolean {
  * - files：全部文件相对路径（posix 风格），按扩展名过滤用；
  * - unitNames：所有 .ini/.template 源文件 [core] 节 name: 值（单位名联想）。
  */
-export async function scanResources(projectRoot: string): Promise<{ files: string[]; unitNames: string[] }> {
+export interface ScanResourcesOptions {
+  includeText?: boolean
+}
+
+export interface ScanResourcesResult {
+  files: string[]
+  unitNames: string[]
+  contents?: Record<string, string>
+}
+
+const MAX_RELATION_TEXT_CHARS = 2 * 1024 * 1024
+const MAX_RELATION_TEXT_BYTES = 32 * 1024 * 1024
+
+export async function scanResources(projectRoot: string, options: ScanResourcesOptions = {}): Promise<ScanResourcesResult> {
   const root = resolveInside(projectRoot, '.')
   const files: string[] = []
   const unitNames = new Set<string>()
+  const contents = options.includeText ? Object.create(null) as Record<string, string> : undefined
+  let includedTextBytes = 0
 
   async function walk(dir: string, prefix: string): Promise<void> {
     const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
@@ -84,6 +99,13 @@ export async function scanResources(projectRoot: string): Promise<{ files: strin
         files.push(rel)
         if (/\.(ini|template)$/i.test(entry.name)) {
           const content = await readTextLimited(abs)
+          if (contents && content.length > 0 && content.length <= MAX_RELATION_TEXT_CHARS) {
+            const bytes = Buffer.byteLength(content, 'utf8')
+            if (includedTextBytes + bytes <= MAX_RELATION_TEXT_BYTES) {
+              contents[rel] = content
+              includedTextBytes += bytes
+            }
+          }
           // 单位判定与解析统一走 parseIniSections（节名小写）：
           // [core]/[CORE]/[核心] 都识别（L12 + 中文显示层），行尾注释容忍
           const sections = parseIniSections(content)
@@ -99,7 +121,7 @@ export async function scanResources(projectRoot: string): Promise<{ files: strin
     }
   }
   await walk(root, '')
-  return { files, unitNames: [...unitNames] }
+  return contents ? { files, unitNames: [...unitNames], contents } : { files, unitNames: [...unitNames] }
 }
 
 /** 单位库条目：从源文件解析出的单位概要 */
@@ -125,7 +147,7 @@ export async function scanUnits(projectRoot: string): Promise<UnitEntry[]> {
       if (entry.isDirectory()) {
         await walk(abs, rel)
       } else if (entry.isFile() && /\.(ini|template)$/i.test(entry.name)) {
-        const content = await readTextLimited(abs)
+        const { content, mtimeMs } = await readTextLimitedWithStat(abs)
         const sections = parseIniSections(content)
         const core = sections.find((s) => s.name === 'core' || s.name === '核心')
         if (!core) continue
@@ -134,13 +156,12 @@ export async function scanUnits(projectRoot: string): Promise<UnitEntry[]> {
         if (!name.trim()) continue
         const km = keyMap(core)
         const graphics = sections.find((s) => s.name === 'graphics')
-        const stat = await fs.stat(abs).catch(() => ({ mtimeMs: 0 }))
         units.push({
           path: rel,
           name: name.trim(),
           description: km.get('displayDescription') || km.get('description'),
           image: graphics ? keyMap(graphics).get('image') : undefined,
-          modified: stat.mtimeMs,
+          modified: mtimeMs,
         })
       }
     }

@@ -156,9 +156,9 @@ function validateEnumList(value: string, list: string[] | string, key: string, t
   return null
 }
 
-/** 去掉行内注释（值后面以空格开头 # 的注释部分），颜色值 #000000 不受影响 */
+/** 保留值中的 #：游戏只把整行首个非空字符为 # 的行当注释。 */
 export function stripInlineComment(value: string): string {
-  return value.replace(/[ \t]+#.*$/, '').trim()
+  return value.trim()
 }
 
 /** 检查单个 key:value 值是否合法（纯函数，供测试）。返回 null 表示合法或无需检查。 */
@@ -311,16 +311,15 @@ export function lintIniText(
     const line = lines[i]
     const trimmedLine = line.trim()
     if (inString) {
-      // 串内：任何行（含 # 注释行——引擎串内照样扫描闭合符）出现 """ 即闭合
-      if (trimmedLine.includes('"""')) inString = false
+      // 引擎按三引号出现次数的奇偶翻转状态；一行出现两次时仍在串内。
+      if (((trimmedLine.match(/"""/g) ?? []).length % 2) === 1) inString = false
       lineStart += line.length + 1
       continue
     }
     // 非注释行出现 """ 即进入多行字符串（引擎：注释行整行跳过，不触发）。
     // 同一行开闭（key: """text"""）不算进入多行串——第二个 """ 即闭合符
     if (!trimmedLine.startsWith('#') && trimmedLine.includes('"""')) {
-      const first = trimmedLine.indexOf('"""')
-      if (trimmedLine.indexOf('"""', first + 3) === -1) inString = true
+      if (((trimmedLine.match(/"""/g) ?? []).length % 2) === 1) inString = true
       lineStart += line.length + 1
       continue
     }

@@ -40,6 +40,7 @@ import {
   type RegisterHandler,
 } from '../electron/ipc'
 import { assertReadBytesWithinCap, MAX_TEXT_FILE_SIZE } from '../electron/fsIpc'
+import { GameVoiceAdvisor } from '../electron/gameVoiceAdvisor'
 import type { AiApprovalResponse } from '../src/types/ai'
 
 /** 假 ipc：把通道名 → 处理器记录进 Map */
@@ -123,7 +124,7 @@ describe('IPC 通道完整性', () => {
     expect(() => registerIpc(ctx, strictIpc)).not.toThrow()
   })
 
-  it('十四个域注册函数覆盖全部通道（配对通道移除后 110 个），无遗漏无重复', () => {
+  it('十四个域注册函数覆盖全部通道（当前 116 个），无遗漏无重复', () => {
     const { channels, ipc } = createFakeIpc()
     registerStoreIpc(ctx, ipc)
     registerCommunityIpc(ctx, ipc)
@@ -162,7 +163,7 @@ describe('IPC 通道完整性', () => {
       'mod:translationRepairScan', 'mod:translationRepairApply',
       'template:import', 'template:deleteUser', 'template:listUserKeys',
       // game
-      'game:detect', 'game:importSample', 'game:importMod', 'game:launch', 'game:openDir', 'game:preflight', 'game:readAssetImage',
+      'game:detect', 'game:importSample', 'game:importMod', 'game:launch', 'game:status', 'game:readLog', 'game:autoCollect', 'game:voiceAdvisor', 'game:openDir', 'game:preflight', 'game:readAssetImage',
       // cloudbag（云书包恢复：拉取覆盖 / 冲突放弃本地改动）
       'cloudbag:restore', 'cloudbag:saveRwmod', 'cloudbag:readWavForUpload', 'cloudbag:snapshot', 'cloudbag:watch',
       // app
@@ -175,7 +176,7 @@ describe('IPC 通道完整性', () => {
       'dlc:sessionOpen', 'dlc:sessionUpdate', 'dlc:sessionClose',
     ]
     expect([...channels.keys()].sort()).toEqual([...expected].sort())
-    expect(channels.size).toBe(112)
+    expect(channels.size).toBe(116)
     const combined = createFakeIpc()
     registerIpc(ctx, combined.ipc)
     expect([...combined.channels.keys()].sort()).toEqual([...expected].sort())
@@ -992,6 +993,35 @@ describe('mod / game / app 通道', () => {
     expect(unregistered.message).toContain('未登记')
     const pre = await invoke<{ ok: boolean }>(channels, 'game:preflight', tmp)
     expect(pre.ok).toBe(false)
+  })
+
+  it('game:voiceAdvisor validates and persists the toggle, stopping on disable', async () => {
+    const { channels, ipc } = createFakeIpc()
+    registerGameIpc(ctx, ipc)
+    await ctx.store.set('settings', { theme: 'dark', gameAutoCollect: false })
+    const startSpy = vi.spyOn(GameVoiceAdvisor.prototype, 'start')
+    const stopSpy = vi.spyOn(GameVoiceAdvisor.prototype, 'stop')
+
+    try {
+      await expect(invoke(channels, 'game:voiceAdvisor', 'true')).rejects.toThrow('语音提醒开关值无效')
+      expect(ctx.store.get('settings')).toMatchObject({ theme: 'dark', gameAutoCollect: false })
+
+      await expect(invoke(channels, 'game:voiceAdvisor', true)).resolves.toEqual({ enabled: true, running: false })
+      expect(ctx.store.get('settings')).toMatchObject({
+        theme: 'dark',
+        gameAutoCollect: false,
+        gameVoiceAdvisorEnabled: true,
+      })
+      // 没有正在运行的游戏时，开关只保存偏好，不尝试附加探针。
+      expect(startSpy).not.toHaveBeenCalled()
+
+      await expect(invoke(channels, 'game:voiceAdvisor', false)).resolves.toEqual({ enabled: false, running: false })
+      expect(ctx.store.get('settings')).toMatchObject({ gameVoiceAdvisorEnabled: false })
+      expect(stopSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      startSpy.mockRestore()
+      stopSpy.mockRestore()
+    }
   })
 
   it('app:info / flush-done / installUpdate', async () => {

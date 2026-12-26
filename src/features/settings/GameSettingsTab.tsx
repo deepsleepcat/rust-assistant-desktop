@@ -158,7 +158,9 @@ export function GameSettingsTab() {
         // 失败只走 error（红色），不写 launchMsg（绿色）——避免同句红绿双显误导
         setError(`游戏启动失败：${result.message ?? '未知原因'}`)
       } else {
-        setLaunchMsg('游戏已启动（可在游戏内 模组管理 中启用本模组）')
+        setLaunchMsg(result.voiceAdvisor?.message
+          ? `游戏已启动，但语音提醒未能启动：${result.voiceAdvisor.message}`
+          : '游戏已启动（可在游戏内 模组管理 中启用本模组）')
       }
     } catch (err) {
       setError(`启动失败：${err instanceof Error ? err.message : String(err)}`)
@@ -189,6 +191,55 @@ export function GameSettingsTab() {
   return (
     <div className="setting-section">
       <div className="setting-title">游戏（铁锈战争）</div>
+
+      <div className="setting-row">
+        <span className="label">
+          实时对局数据自动采集
+          <div className="desc">游戏启动后按此开关连接只读探针并把可见单位数据保存在本机；不上传、不调用 AI，也不控制游戏。</div>
+        </span>
+        <button
+          type="button"
+          className={`switch${settings.gameAutoCollect ? ' on' : ''}`}
+          role="switch"
+          aria-label="实时对局数据自动采集"
+          aria-checked={settings.gameAutoCollect}
+          onClick={() => {
+            const enabled = !settings.gameAutoCollect
+            updateSettings({ gameAutoCollect: enabled })
+            void getBridge().game.setAutoCollect(enabled).catch(() => {
+              setError('自动采集设置已保存，但主进程未能更新采集状态')
+            })
+          }}
+        >
+          <span className="knob" />
+        </button>
+      </div>
+
+      <div className="setting-row">
+        <span className="label">
+          游戏内语音提醒
+          <div className="desc">启动游戏后自动附加只读探针，在本机提醒发现敌人、己方受击、建筑完工和生产队列完成。</div>
+        </span>
+        <button
+          type="button"
+          className={`switch${settings.gameVoiceAdvisorEnabled ? ' on' : ''}`}
+          role="switch"
+          aria-label="游戏内语音提醒"
+          aria-checked={settings.gameVoiceAdvisorEnabled}
+          onClick={() => {
+            const enabled = !settings.gameVoiceAdvisorEnabled
+            updateSettings({ gameVoiceAdvisorEnabled: enabled })
+            setError(null)
+            void getBridge().game.setVoiceAdvisor(enabled).then((result) => {
+              if (result.message) setError(`语音提醒未能启动：${result.message}`)
+            }).catch((err) => {
+              setError(`语音提醒设置失败：${err instanceof Error ? err.message : String(err)}`)
+            })
+          }}
+        >
+          <span className="knob" />
+        </button>
+      </div>
 
       <div className="setting-row">
         <span className="label">

@@ -39,7 +39,8 @@ export function RelationGraphModal({ onClose }: Props) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [tab, setTab] = useState<'graph' | 'missing' | 'crossmod'>('graph')
+  const [usageTarget, setUsageTarget] = useState('')
+  const [tab, setTab] = useState<'graph' | 'usages' | 'missing' | 'crossmod'>('graph')
 
   useEscapeHandler(onClose)
 
@@ -53,6 +54,7 @@ export function RelationGraphModal({ onClose }: Props) {
         if (!alive) return
         setData(g)
         setSelected(g.units[0]?.file ?? null)
+        setUsageTarget(g.definitions[0]?.name ?? '')
       })
       .catch((err) => alive && setError(err instanceof Error ? err.message : String(err)))
     return () => {
@@ -71,6 +73,28 @@ export function RelationGraphModal({ onClose }: Props) {
   }, [data, query])
 
   const selectedUnit = useMemo(() => data?.units.find((u) => u.file === selected) ?? null, [data, selected])
+  const missingCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const unit of data?.units ?? []) counts.set(unit.file, unit.refs.reduce((count, ref) => count + (ref.missing ? 1 : 0), 0))
+    return counts
+  }, [data])
+  const usageRefs = useMemo(() => {
+    if (!data || !usageTarget) return []
+    const target = usageTarget.toLowerCase()
+    const refs: Array<{ source: UnitNode; line: number }> = []
+    for (const source of data.units) {
+      for (const ref of source.refs) {
+        if (ref.kind !== 'unit' || ref.target.toLowerCase() !== target) continue
+        for (const line of ref.lines) refs.push({ source, line })
+      }
+    }
+    return refs
+  }, [data, usageTarget])
+  const definitionsByName = useMemo(() => {
+    const definitions = new Map<string, RelationGraphData['definitions'][number]>()
+    for (const definition of data?.definitions ?? []) definitions.set(definition.name.toLowerCase(), definition)
+    return definitions
+  }, [data])
 
   if (!project) {
     return (
@@ -126,6 +150,9 @@ export function RelationGraphModal({ onClose }: Props) {
                 <button className={tab === 'graph' ? 'active' : ''} onClick={() => setTab('graph')}>
                   关系图
                 </button>
+                <button className={tab === 'usages' ? 'active' : ''} onClick={() => setTab('usages')}>
+                  全部引用
+                </button>
                 <button className={tab === 'missing' ? 'active' : ''} onClick={() => setTab('missing')}>
                   悬空引用{data.missingRefs.length > 0 ? `（${data.missingRefs.length}）` : ''}
                 </button>
@@ -145,7 +172,7 @@ export function RelationGraphModal({ onClose }: Props) {
                     />
                     <div className="relgraph-unit-list">
                       {units.slice(0, 200).map((u) => {
-                        const missing = u.refs.filter((r) => r.missing).length
+                        const missing = missingCounts.get(u.file) ?? 0
                         return (
                           <button
                             key={u.file}
@@ -166,11 +193,39 @@ export function RelationGraphModal({ onClose }: Props) {
                   </div>
                   <div className="relgraph-canvas">
                     {selectedUnit ? (
-                      <UnitGraph unit={selectedUnit} onJump={(line) => jumpToRef(selectedUnit, line)} />
+                      <UnitGraph
+                        unit={selectedUnit}
+                        onJump={(line) => jumpToRef(selectedUnit, line)}
+                        onJumpDefinition={(name, line) => {
+                          const def = definitionsByName.get(name.toLowerCase())
+                          if (def) jumpToFileLine(joinProjectPath(project.rootPath, def.file), def.line)
+                          else jumpToRef(selectedUnit, line)
+                        }}
+                      />
                     ) : (
                       <p className="codetable-empty">选择一个单位查看引用图</p>
                     )}
                   </div>
+                </div>
+              )}
+
+              {tab === 'usages' && (
+                <div className="relgraph-list">
+                  <label className="mod-field">
+                    <span>选择单位</span>
+                    <select value={usageTarget} onChange={(e) => setUsageTarget(e.target.value)}>
+                      {data.definitions.map((d) => <option key={`${d.file}:${d.line}`} value={d.name}>{d.name}（{d.file}）</option>)}
+                    </select>
+                  </label>
+                  {usageRefs.map(({ source, line }) => (
+                    <div key={`${source.file}:${line}`} className="vdiff-report-item">
+                      <code>{source.file}:{line}</code>
+                      <span className="vdiff-desc">引用「{usageTarget}」</span>
+                      <span className="grow" />
+                      <button className="btn" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => jumpToFileLine(joinProjectPath(project.rootPath, source.file), line)}>定位</button>
+                    </div>
+                  ))}
+                  {usageRefs.length === 0 && <p className="codetable-empty">没有找到引用位置</p>}
                 </div>
               )}
 
@@ -232,7 +287,7 @@ export function RelationGraphModal({ onClose }: Props) {
 }
 
 /** 单个单位的环形引用图（SVG；节点按类型着色，缺失红色，跨模组橙色虚线） */
-function UnitGraph({ unit, onJump }: { unit: UnitNode; onJump: (line: number) => void }) {
+function UnitGraph({ unit, onJump, onJumpDefinition }: { unit: UnitNode; onJump: (line: number) => void; onJumpDefinition: (name: string, line: number) => void }) {
   const W = 620
   const H = 430
   const CX = W / 2
@@ -272,12 +327,13 @@ function UnitGraph({ unit, onJump }: { unit: UnitNode; onJump: (line: number) =>
             role="button"
             tabIndex={0}
             aria-label={`${KIND_LABELS[n.kind]}：${n.target}${n.missing ? '（悬空）' : ''}，第 ${n.lines.join('、')} 行`}
-            onClick={() => onJump(n.lines[0])}
+            onClick={() => n.kind === 'unit' ? onJumpDefinition(n.target, n.lines[0]) : onJump(n.lines[0])}
             onKeyDown={(e) => {
-              // M29：键盘激活引用节点（Enter/Space 跳转到引用行）
+              // 单位引用跳到定义；其他类型仍跳到引用行。
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                onJump(n.lines[0])
+                if (n.kind === 'unit') onJumpDefinition(n.target, n.lines[0])
+                else onJump(n.lines[0])
               }
             }}
             style={{ cursor: 'pointer' }}

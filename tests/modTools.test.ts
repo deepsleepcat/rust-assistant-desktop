@@ -2,8 +2,9 @@
  * M5 模组工具测试：模板内容、打包排除规则、单位检查逻辑。
  * M6.5：模板系统（listTemplates / buildFileFromTemplate / createUnitFromTemplate）。
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import JSZip from 'jszip'
@@ -29,6 +30,7 @@ import {
   buildTemplateFromFile,
   saveFileAsTemplate,
   scanResources,
+  scanUnits,
   transcodeToOgg,
   globalOp,
 } from '../electron/modTools'
@@ -679,6 +681,38 @@ describe('M8 第二轮审查修复回归', () => {
       const { unitNames } = await scanResources(root)
       expect(unitNames).toContain('坦克')
       expect(unitNames.every((n) => !n.includes('#'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('scanUnits 读取单位文件时只检查一次文件元数据', async () => {
+    const root = makeTempProject()
+    try {
+      mkdirSync(path.join(root, 'units'), { recursive: true })
+      writeFileSync(path.join(root, 'units', 'tank.ini'), '[core]\nname: 坦克\n', 'utf8')
+      const statSpy = vi.spyOn(fs, 'stat')
+      try {
+        const units = await scanUnits(root)
+        expect(units).toHaveLength(1)
+        expect(statSpy.mock.calls.filter(([file]) => String(file).endsWith(path.join('units', 'tank.ini')))).toHaveLength(1)
+      } finally {
+        statSpy.mockRestore()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('scanResources 可选返回已经读取的单位文本', async () => {
+    const root = makeTempProject()
+    try {
+      mkdirSync(path.join(root, 'units'), { recursive: true })
+      const content = '[core]\nname: 坦克\n'
+      writeFileSync(path.join(root, 'units', 'tank.ini'), content, 'utf8')
+      const withContents = await scanResources(root, { includeText: true })
+      expect(withContents.contents?.['units/tank.ini']).toBe(content)
+      expect((await scanResources(root)).contents).toBeUndefined()
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

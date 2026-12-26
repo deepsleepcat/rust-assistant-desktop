@@ -320,6 +320,11 @@ describe('checkLogicBooleanPrecedence', () => {
     expect(issues.some((i) => i.message.includes('and 与 or'))).toBe(true)
   })
 
+  it('self 属性不带括号仍是合法逻辑表达式', () => {
+    const issues = runSemanticChecks(`[core]\ncanMove: if self.hasParent\n`, { ctx, ruleIds: new Set(['checkLogicBooleanPrecedence']) })
+    expect(issues).toEqual([])
+  })
+
   it('非逻辑字段不检查', () => {
     const issues = runSemanticChecks(`[core]\nmaxHp: (100\n`, { ctx, ruleIds: new Set(['checkLogicBooleanPrecedence']) })
     expect(issues).toEqual([])

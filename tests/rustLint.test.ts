@@ -75,9 +75,9 @@ describe('值合法性检查（validateValue）', () => {
     expect(validateValue('movementType', 'FLY', data)).not.toBeNull()
   })
 
-  it('行内注释先剥离再校验', () => {
-    expect(validateValue('movementType', 'LAND     # NONE/LAND/BUILDING/AIR...', data)).toBeNull()
-    expect(validateValue('maxHp', '100   # 血量上限', data)).toBeNull()
+  it('值中的井号保留并参与校验（只有整行井号注释才是注释）', () => {
+    expect(validateValue('movementType', 'LAND     # NONE/LAND/BUILDING/AIR...', data)).not.toBeNull()
+    expect(validateValue('maxHp', '100   # 血量上限', data)).not.toBeNull()
   })
 
   it('变量引用 ${...} 放行', () => {
@@ -139,9 +139,9 @@ describe('值合法性检查（validateValue）', () => {
 })
 
 describe('stripInlineComment', () => {
-  it('剥离空格开头的注释', () => {
-    expect(stripInlineComment('LAND     # NONE/LAND')).toBe('LAND')
-    expect(stripInlineComment('true # 是否生物')).toBe('true')
+  it('保留值内部的井号', () => {
+    expect(stripInlineComment('LAND     # NONE/LAND')).toBe('LAND     # NONE/LAND')
+    expect(stripInlineComment('true # 是否生物')).toBe('true # 是否生物')
   })
 
   it('颜色值 # 开头不受影响', () => {

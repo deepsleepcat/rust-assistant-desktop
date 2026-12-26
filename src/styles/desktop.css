@@ -659,6 +659,8 @@ body.ra-low-performance .desktop-workbench > .splitter::after { transition: none
   cursor: pointer;
 }
 .wb-project-toggle:hover { background: var(--desktop-glass-hover); color: var(--text-primary); border-color: var(--accent); }
+/* 抽屉关闭时，左上角的“项目”入口占用标签栏空间，避免盖住第一个文件标签。 */
+.desktop-workbench[data-mode="compact"][data-drawer="closed"] > .wb-editor .tabbar { padding-left: 76px; }
 .wb-project-drawer-head { display: none; }
 .desktop-workbench[data-drawer="open"] .wb-project-drawer-head {
   display: flex;

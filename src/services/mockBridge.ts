@@ -377,6 +377,7 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
       get: async (key) => {
         if (key === 'settings') return sanitizeSettings(loadState('settings', DEFAULT_SETTINGS))
         if (key === 'workspace') return loadState('workspace', null)
+        if (key === 'editorRecoveryDrafts') return loadState('editorRecoveryDrafts', [])
         return null
       },
       set: async (key, value) => saveState(key, value),
@@ -436,6 +437,11 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
       importSample: async () => ({ rootPath: 'C:\\mock\\official-units', units: 0, files: 0 }),
       importMod: async () => ({ rootPath: 'C:\\mock\\game-mod', files: 0 }),
       launch: async () => ({ ok: false, message: '模拟环境：未安装游戏' }),
+      status: async () => null,
+      readLog: async () => null,
+      setAutoCollect: async () => null,
+      setVoiceAdvisor: async (enabled) => ({ enabled, running: false }),
+      onEvent: () => () => undefined,
       openDir: async () => ({ ok: false, message: '模拟环境：无法打开目录' }),
       preflight: async () => ({ ok: true, issues: [] }),
       readAssetImage: async () => {
@@ -454,13 +460,16 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
       check: async () => ({ issues: [], unitCount: 0, fileCount: 0 }),
       readModInfo: async () => ({ title: '我的模组', musicFiles: [], musicExclusive: false, mapsFiles: [], mapsExtra: false }),
       writeModInfo: async () => ({ ok: true }),
-      scanResources: async () => ({
-        files: [
-          'units/tank/tank.png', 'units/tank/tank_wreck.png', 'units/rifle/rifle.png', 'music/bgm.ogg',
+      scanResources: async (_rootPath, options) => {
+        const resourceFiles = [
+          'units/tank/tank.ini', 'units/tank/tank.png', 'units/tank/tank_wreck.png', 'units/rifle/rifle.ini', 'units/rifle/rifle.png', 'music/bgm.ogg',
           'maps/test.tmx', 'maps/demo.tmx', 'maps/external.tmx', 'maps/tiles.tsx', 'maps/tiles.png',
-        ],
-        unitNames: ['重型坦克', '步枪兵', '侦察车'],
-      }),
+        ]
+        const contents = options?.includeText
+          ? Object.fromEntries(files.filter((entry) => /\\.(ini|template)$/i.test(entry.path)).map((entry) => [entry.path.replace(`${MOCK_PROJECT_ROOT}\\`, '').replace(/\\\\/g, '/'), entry.content]))
+          : undefined
+        return { files: resourceFiles, unitNames: ['重型坦克', '步枪兵', '侦察车'], ...(contents ? { contents } : {}) }
+      },
       scanUnits: async () => [
         { path: 'units/tank/tank.ini', name: '重型坦克', description: '重甲主力', image: 'tank.png', modified: Date.now() },
         { path: 'units/rifle/rifle.ini', name: '步枪兵', description: '基础步兵', image: 'rifle.png', modified: Date.now() },
