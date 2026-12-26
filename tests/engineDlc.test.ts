@@ -804,9 +804,18 @@ describe('M42 DLC 授权锚与 IPC 边界', () => {
     ctx.roots.add(normalizePath(projectRoot))
     const channels = registerAll()
     const pngBase64 = PNG.sync.write(new PNG({ width: 1, height: 1 })).toString('base64')
-    const open = vi.spyOn(EngineDlcSessionManager.prototype, 'open').mockResolvedValue({
+    let globalSessionAlive = false
+    const has = vi.spyOn(EngineDlcSessionManager.prototype, 'has').mockImplementation((owner) => owner === -1 && globalSessionAlive)
+    const open = vi.spyOn(EngineDlcSessionManager.prototype, 'open').mockImplementation(async (owner) => {
+      if (owner === -1) globalSessionAlive = true
+      return {
+        ok: true,
+        frame: { ok: true, status: 'rendered', generation: 1, size: { width: 1, height: 1 }, pixels: new Uint8Array(), bytes: 0, pngBase64 },
+      }
+    })
+    const update = vi.spyOn(EngineDlcSessionManager.prototype, 'update').mockResolvedValue({
       ok: true,
-      frame: { ok: true, status: 'rendered', generation: 1, size: { width: 1, height: 1 }, pixels: new Uint8Array(), bytes: 0, pngBase64 },
+      frame: { ok: true, status: 'rendered', generation: 2, size: { width: 1, height: 1 }, pixels: new Uint8Array(), bytes: 0, pngBase64 },
     })
     const readdir = vi.spyOn(fs, 'readdir')
     const render = () => invoke<{ ok: boolean; dataUrl?: string }>(channels, 'dlc:render', {
@@ -816,7 +825,11 @@ describe('M42 DLC 授权锚与 IPC 边界', () => {
       expect(await render()).toMatchObject({ ok: true, dataUrl: `data:image/png;base64,${pngBase64}` })
       expect(open.mock.calls.map((call) => call[4])).toEqual(['b-session'])
       expect(open.mock.calls[0][5].unitContent).toBe('[graphics]')
-      expect(readdir.mock.calls.filter(([dir]) => dir === root)).toHaveLength(1)
+      const hotScanCount = readdir.mock.calls.filter(([dir]) => dir === root).length
+      expect(hotScanCount).toBe(1)
+      expect(await render()).toMatchObject({ ok: true, dataUrl: `data:image/png;base64,${pngBase64}` })
+      expect(readdir.mock.calls.filter(([dir]) => dir === root)).toHaveLength(hotScanCount)
+      expect(update).toHaveBeenCalledTimes(1)
 
       const sessionRequest = { unitFile, projectRoot, size: { width: 1, height: 1 } }
       const openSession = (payload: object) => invoke(channels, 'dlc:sessionOpen', payload)
@@ -833,13 +846,20 @@ describe('M42 DLC 授权锚与 IPC 边界', () => {
 
       await fs.writeFile(unitFile, '[graphics]')
       await fs.writeFile(sessionHost, '// changed session host')
+      expect(await render()).toMatchObject({ ok: true, dataUrl: `data:image/png;base64,${pngBase64}` })
+      expect(update).toHaveBeenCalledTimes(2)
+      expect(open).toHaveBeenCalledTimes(3)
+
+      globalSessionAlive = false
       const fallback = await render()
       expect(fallback.ok).toBe(true)
       expect(decodePngText(fallback.dataUrl ?? '')).toBe('[graphics]')
       expect(open).toHaveBeenCalledTimes(3)
     } finally {
       readdir.mockRestore()
+      has.mockRestore()
       open.mockRestore()
+      update.mockRestore()
     }
   }, 20_000)
 

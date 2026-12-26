@@ -96,6 +96,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
    *  热渲染 ~27ms、热切换单位/内容 ~300ms；旧冷路径（每次 ~1.7s+）只作回退保底。 */
   const GLOBAL_RENDER_OWNER = -1
   let globalSessionKey = ''
+  let globalSessionDlc: SessionDlc | null = null
   const globalOpenKey = (unitFile: string, unitContent: string): string =>
     `${unitFile}\u0000${crypto.createHash('sha256').update(unitContent).digest('hex')}`
 
@@ -170,6 +171,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       host.cancelAll()
       sessions.cancelAll()
       globalSessionKey = ''
+      globalSessionDlc = null
       return { ok: true, enabled: false }
     }
     const root = rootOf()
@@ -205,6 +207,9 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       return { ok: false, message: '确认期间程序或配置已变化，请重新授权' }
     }
     await grantEngineDlc(ctx, current.dlc, snapshot)
+    globalSessionKey = ''
+    globalSessionDlc = null
+    await sessions.close(GLOBAL_RENDER_OWNER)
     // 授权成功即预热全局常驻渲染会话（后台 ~2s，不阻塞授权返回）
     void prewarmGlobalSession()
     return { ok: true, enabled: true, name: read.dlc.name }
@@ -270,16 +275,25 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
     const unit = await resolveUnitContent(absUnit, input.unitContent)
     if (!unit.ok) return unit
 
-    const { items } = await scanEngineDlcDir(rootOf())
     let active: ResolvedEngineDlc | null = null
     let picked: SessionDlc | null = null
-    for (const { dlc } of items) {
-      if (signal.aborted) return { ok: false, reason: '引擎渲染已取消' }
-      if (!dlc || (active && !dlc.sessionHostPath) || !(await isEngineDlcAllowed(ctx, dlc))) continue
-      active ??= dlc
-      if (dlc.sessionHostPath) {
-        picked = { dlc, sessionHostPath: dlc.sessionHostPath }
-        break
+    const sessionAlive = sessions.has(GLOBAL_RENDER_OWNER)
+    if (sessionAlive && globalSessionDlc && ctx.engineDlc.enabled.has(globalSessionDlc.dlc.id)) {
+      picked = globalSessionDlc
+      active = globalSessionDlc.dlc
+    } else {
+      if (sessionAlive) await sessions.close(GLOBAL_RENDER_OWNER)
+      globalSessionKey = ''
+      globalSessionDlc = null
+      const { items } = await scanEngineDlcDir(rootOf())
+      for (const { dlc } of items) {
+        if (signal.aborted) return { ok: false, reason: '引擎渲染已取消' }
+        if (!dlc || (active && !dlc.sessionHostPath) || !(await isEngineDlcAllowed(ctx, dlc))) continue
+        active ??= dlc
+        if (dlc.sessionHostPath) {
+          picked = { dlc, sessionHostPath: dlc.sessionHostPath }
+          break
+        }
       }
     }
     if (!active) return { ok: false, reason: '没有已授权的引擎渲染 DLC' }
@@ -509,6 +523,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       const pngBase64 = result.frame.pngBase64
       if (!pngBase64) throw new Error('会话未返回 PNG 帧')
       globalSessionKey = key
+      globalSessionDlc = picked
       if (args.includeMeta) {
         // 锚点/坐标映射只有会话帧有；冷路径回退没有（调用方按缺省处理）
         return {
@@ -524,6 +539,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
     } catch (error) {
       // 会话状态不可信：整关，下次渲染自动重建；本次回退冷路径保证出图
       globalSessionKey = ''
+      globalSessionDlc = null
       void sessions.close(GLOBAL_RENDER_OWNER)
       console.warn('[engine-dlc] 全局会话渲染失败，回退冷路径：', error instanceof Error ? error.message : String(error))
       return null
@@ -541,13 +557,15 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       const warmupUnit = normalizePath(path.join(engineRoot, 'assets', 'units', 'bomber', 'bomber.ini'))
       const st = await fs.stat(warmupUnit).catch(() => null)
       if (!st?.isFile()) return
-      await sessions.open(GLOBAL_RENDER_OWNER, ctx.nodeRuntime, picked.sessionHostPath, picked.dlc.dir, picked.dlc.id, {
+      const opened = await sessions.open(GLOBAL_RENDER_OWNER, ctx.nodeRuntime, picked.sessionHostPath, picked.dlc.dir, picked.dlc.id, {
         unitFile: warmupUnit,
         projectRoot: engineRoot,
         view: { frame: 0, direction: 0, animationState: 'idle', showWreck: false },
         size: { width: 64, height: 64 },
         outputFormat: 'png',
       }, { idleTimeoutMs: 0 })
+      if (!opened.ok) return
+      globalSessionDlc = picked
       globalSessionKey = 'warmup' // 哨兵键：与任何真实渲染键不匹配 → 首次渲染走热切换 reopen
     } catch (error) {
       console.warn('[engine-dlc] 全局会话预热失败（首次渲染将重建）：', error instanceof Error ? error.message : String(error))
