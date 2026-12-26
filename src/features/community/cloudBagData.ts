@@ -97,7 +97,7 @@ export function buildLocalFilePlan(files: LocalFilePlanInput[]): LocalFilePlan {
     if (file.size > MAX_UPLOAD_FILE_BYTES) plan.oversized.push(file)
     else {
       const key = cloudBagPathKey(file.path)
-      if (paths.has(key)) throw new Error(`云书包路径键冲突：${paths.get(key)} / ${file.path}，请先重命名后发布`)
+      if (paths.has(key)) throw new Error(`云书包路径键冲突：${paths.get(key)} / ${file.path}，请先重命名再提交`)
       paths.set(key, file.path)
       plan.uploadable.push(file)
     }

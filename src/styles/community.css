@@ -308,6 +308,7 @@ body.ra-compact .activity-meta { display: none; }
   background: var(--surface-0);
 }
 .community-toolbar .rank-filter { flex: 0 0 100%; }
+.cloudbag-list-title { margin: 0; font-size: 14px; }
 .community-toolbar input, .community-toolbar select, .community-form input, .community-form select, .community-form textarea, .comment-compose input {
   min-width: 0;
   border: 1px solid var(--border);

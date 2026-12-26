@@ -8,15 +8,13 @@ import { importTreeToNewRepo, pushLocalTree, writeCloudBagAnchor, type SyncProgr
 import { getBridge } from '../../services/bridge'
 import { scanLocalTree } from '../../services/cloudBagTreeState'
 import type { CloudBagTreeEntry } from '../../services/cloudBagApi'
-import { cloudBagGate, cloudBagPathKey, formatBytes, repoDeepLink } from './cloudBagData'
+import { cloudBagGate, cloudBagPathKey, formatBytes } from './cloudBagData'
 import { CloudBagRepoView } from './CloudBagRepoView'
 
-/**
- * 云书包页签（社区面板第 5 页签）：模组仓库列表 / 创建 / 详情入口。
- * 状态机沿用社区同一套 communityAuth（不建第二状态机）：
- * offline → 真实状态说明 + 重试（真实请求），不渲染任何本地示例仓库；
- * 未登录 → 引导登录；已登录未邮箱验证 → 引导设置认证；写操作全部走 canWrite 门控。
- */
+const ROLE_LABELS = { owner: '所有者', editor: '编辑者', viewer: '查看者' }
+const TEAM_REPO_DEFAULTS = { repoType: 'mod', visibility: 'private' } as const
+const TEAM_REPO_NOTICE = '每个团队仓库对应一个模组，仅仓库成员可以访问。'
+const TEAM_REPO_PAGE_SIZE = 12
 
 const VISIBILITY_LABELS: Record<CloudBagRepo['visibility'], string> = {
   private: '私有',
@@ -29,7 +27,7 @@ const REPO_TYPE_LABELS: Record<CloudBagRepoType, string> = {
   asset: '素材仓',
 }
 
-function RepoCard({ repo, endpoint, onOpen }: { repo: CloudBagRepo; endpoint: string; onOpen: () => void }) {
+function RepoCard({ repo, onOpen }: { repo: CloudBagRepo; onOpen: () => void }) {
   return (
     <article className="community-card post-card">
       <button className="post-card-main" onClick={onOpen}>
@@ -37,6 +35,7 @@ function RepoCard({ repo, endpoint, onOpen }: { repo: CloudBagRepo; endpoint: st
           <span>{repo.title}</span>
           <span className="badge info">{REPO_TYPE_LABELS[repo.repoType ?? 'mod'] ?? repo.repoType}</span>
           <span className="badge">{VISIBILITY_LABELS[repo.visibility] ?? repo.visibility}</span>
+          {repo.myRole && <span className="badge">{ROLE_LABELS[repo.myRole]}</span>}
         </div>
         <div className="post-card-meta">
           {repo.slug}，{repo.versionCount} 版本，{repo.fileCount} 文件，{formatBytes(repo.totalSize)}
@@ -47,23 +46,16 @@ function RepoCard({ repo, endpoint, onOpen }: { repo: CloudBagRepo; endpoint: st
       <div className="post-card-foot">
         <span>配额 {formatBytes(repo.quota?.usedBytes ?? 0)} / {formatBytes(repo.quota?.limitBytes ?? 0)}</span>
         <span className="grow" />
-        {repo.visibility !== 'link' && (
-          <button className="btn-sm" onClick={(event) => { event.stopPropagation(); void navigator.clipboard?.writeText(repoDeepLink(endpoint, repo.slug)).catch(() => undefined) }} title={repoDeepLink(endpoint, repo.slug)}>
-            复制链接
-          </button>
-        )}
         <button className="btn-sm" onClick={onOpen}>打开仓库</button>
       </div>
     </article>
   )
 }
 
-function CreateRepoModal({ api, onClose, onCreated }: { api: CloudBagApi; onClose: () => void; onCreated: () => void }) {
+function CreateRepoModal({ api, onClose, onCreated }: { api: CloudBagApi; onClose: () => void; onCreated: (slug: string) => void }) {
   const [title, setTitle] = useState('')
   const [slugSuggestion, setSlugSuggestion] = useState('')
   const [description, setDescription] = useState('')
-  const [repoType, setRepoType] = useState<CloudBagRepoType>('mod')
-  const [visibility, setVisibility] = useState<CloudBagRepo['visibility']>('private')
   const [tags, setTags] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -72,15 +64,14 @@ function CreateRepoModal({ api, onClose, onCreated }: { api: CloudBagApi; onClos
     setBusy(true)
     setError(null)
     try {
-      await api.createRepo({
+      const repo = await api.createRepo({
         title: title.trim(),
-        repoType,
+        ...TEAM_REPO_DEFAULTS,
         slugSuggestion: slugSuggestion.trim() || undefined,
         description: description.trim(),
-        visibility,
         tags: tags.split(/[,，]/).map((item) => item.trim()).filter(Boolean).slice(0, 8),
       })
-      onCreated()
+      onCreated(repo.slug)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -88,24 +79,15 @@ function CreateRepoModal({ api, onClose, onCreated }: { api: CloudBagApi; onClos
     }
   }
   return (
-    <Modal title="创建模组仓库" onClose={onClose} footer={<>
+    <Modal title="创建团队仓库" onClose={onClose} footer={<>
       <button className="btn" onClick={onClose}>取消</button>
       <button className="btn primary" disabled={busy} onClick={() => void submit()}>{busy ? '创建中…' : '创建'}</button>
     </>}>
       <div className="community-form">
+        <div className="local-note">{TEAM_REPO_NOTICE}</div>
         <input aria-label="仓库名称" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="名称（最多 128 字）" maxLength={128} />
         <input aria-label="仓库标识建议" value={slugSuggestion} onChange={(event) => setSlugSuggestion(event.target.value)} placeholder="标识建议（可留空，最终以服务端生成为准）" maxLength={64} />
         <input aria-label="仓库简介" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="简介（最多 500 字）" maxLength={500} />
-        <select aria-label="仓库类型" value={repoType} onChange={(event) => setRepoType(event.target.value as CloudBagRepoType)}>
-          <option value="mod">单模组仓（兼容旧流程）</option>
-          <option value="collection">模组集合仓（整套或单个模组下载）</option>
-          <option value="asset">素材仓（素材、模板、地图）</option>
-        </select>
-        <select aria-label="可见性" value={visibility} onChange={(event) => setVisibility(event.target.value as CloudBagRepo['visibility'])}>
-          <option value="private">私有（仅成员）</option>
-          <option value="public">公开（广场可见）</option>
-          <option value="link">链接可见（持分享链接可读）</option>
-        </select>
         <input aria-label="仓库标签" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="标签（逗号分隔，最多 8 个）" />
         {error && <div className="community-warning">{error}</div>}
       </div>
@@ -121,11 +103,11 @@ function CreateRepoModal({ api, onClose, onCreated }: { api: CloudBagApi; onClos
  *    zip-slip / 20000 条目 / 128MB 单文件 / 512MB 总量 / 设备名 / 失败回滚）解包出的目录。
  * 两条路都走同一条推送链路（pushLocalTree），不新增第二条上传通道。
  */
-export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, onClose, onImported, onRepoCreated, initialTarget = 'new' }: {
+export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, onClose, onImported, onRepoCreated, targetRepo }: {
   api: CloudBagApi
   activeProjectName: string | null
   activeProjectPath: string | null
-  initialTarget?: string
+  targetRepo?: CloudBagRepo
   onClose: () => void
   onImported: (slug: string) => void
   /** 导入中途取消/失败但仓库已在服务端建成：仓库列表必须立即重取（否则关窗后仍见旧列表） */
@@ -136,18 +118,17 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
   const [title, setTitle] = useState(activeProjectName ?? '')
   const [slugSuggestion, setSlugSuggestion] = useState('')
   const [description, setDescription] = useState('')
-  const [repoType, setRepoType] = useState<CloudBagRepoType>('mod')
-  const [visibility, setVisibility] = useState<CloudBagRepo['visibility']>('private')
   const [tags, setTags] = useState('')
   const [note, setNote] = useState('从本地项目导入')
   const [pickedRoot, setPickedRoot] = useState<string | null>(null)
-  const [target, setTarget] = useState(initialTarget)
+  const [target, setTarget] = useState(targetRepo?.slug ?? '')
   const [targets, setTargets] = useState<CloudBagRepo[]>([])
   const [targetsError, setTargetsError] = useState('')
   const [prefix, setPrefix] = useState('')
   const [importedSlug, setImportedSlug] = useState<string | null>(null)
   const [mergePlan, setMergePlan] = useState<{ repo: CloudBagRepo; files: CloudBagTreeEntry[]; digest: string; root: string; prefix: string; overlaps: string[] } | null>(null)
   useEffect(() => {
+    if (targetRepo) return
     let active = true
     void (async () => {
       const all: CloudBagRepo[] = []
@@ -159,13 +140,13 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
         const fresh = result.items.filter((repo) => !seen.has(repo.slug))
         if (result.items.length && !fresh.length) throw new Error('仓库列表分页未前进，请刷新后重试')
         for (const repo of fresh) seen.add(repo.slug)
-        all.push(...fresh.filter((repo) => repo.myRole === 'owner' || repo.myRole === 'editor'))
+        all.push(...fresh.filter((repo) => (repo.repoType ?? 'mod') === 'mod' && (repo.myRole === 'owner' || repo.myRole === 'editor')))
         if (result.items.length < 50 || page * 50 >= (result.total ?? Infinity)) break
       }
       if (active) setTargets(all)
     })().catch((err: unknown) => { if (active) setTargetsError(err instanceof Error ? err.message : String(err)) })
     return () => { active = false }
-  }, [api])
+  }, [api, targetRepo])
   const chooseSource = async (kind: 'project' | 'folder' | 'rwmod') => {
     if (busy) return
     if (kind === 'project') { setSource(kind); setMergePlan(null); return }
@@ -182,14 +163,14 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
   const abortRef = useRef(false)
 
   const submit = async () => {
-    if (target === 'new' && !title.trim()) { setError('仓库名称不能为空'); return }
+    if (!target && !title.trim()) { setError('仓库名称不能为空'); return }
     if (!note.trim()) { setError('版本说明不能为空'); return }
     const rootPath = source === 'project' ? activeProjectPath : pickedRoot
-    if (!rootPath) { setError('请先打开一个本地项目，或选择 .rwmod 文件'); setBusy(false); return }
+    if (!rootPath) { setError('请选择当前项目、本地目录或 .rwmod 文件'); setBusy(false); return }
     setBusy(true)
     setError(null)
     abortRef.current = false
-    if (target !== 'new') {
+    if (target) {
       try {
         const repo = await api.repo(target)
         if (repo.myRole !== 'owner' && repo.myRole !== 'editor') throw new Error('你已没有目标仓库的编辑权限')
@@ -237,10 +218,9 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
     }, {
       repo: {
         title: title.trim(),
-        repoType,
+        ...TEAM_REPO_DEFAULTS,
         slugSuggestion: slugSuggestion.trim() || undefined,
         description: description.trim(),
-        visibility,
         tags: tags.split(/[,，]/).map((item) => item.trim()).filter(Boolean).slice(0, 8),
       },
       message: note.trim().slice(0, 600),
@@ -266,7 +246,7 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
       onImported(outcome.repo.slug)
       return
     }
-    const created = outcome.repo ? `（仓库「${outcome.repo.title}」已创建，可在仓库列表打开后重试「发布新版本」）` : ''
+    const created = outcome.repo ? `（仓库「${outcome.repo.title}」已创建，可打开仓库后重新导入）` : ''
     // 仓库已建成即刷新列表：文案说「可在仓库列表打开」，列表就不得停留在取数前的空/旧快照
     // （onClose 只关弹窗，不会触发 CloudBagPanel 的重取 effect）。
     if (outcome.repo) onRepoCreated()
@@ -275,17 +255,17 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
 
   const phaseLabel = progress?.phase === 'uploading' || progress?.phase === 'hashing' || progress?.phase === 'reading'
     ? `上传进度：${progress.done}/${progress.total} ${progress.currentPath ? `，${progress.currentPath}` : ''}`
-    : progress?.phase === 'committing' ? '正在创建首个版本…' : progress?.phase === 'done' ? '导入完成' : ''
+    : progress?.phase === 'committing' ? '正在提交版本…' : progress?.phase === 'done' ? '导入完成' : ''
 
   return (
-    <Modal spacious title="导入到云仓库" onClose={busy ? () => undefined : onClose} footer={<>
+    <Modal spacious title="导入到团队仓库" onClose={busy ? () => undefined : onClose} footer={<>
       {/* busy 期间必须保留一个协作式取消出口（与同步弹窗同一语义）：大文件树导入
           只能等它跑完且无法取消是死路。发出取消后完成当前文件即停（IPC 不可中断）；
           仓库已创建时会如实提示（服务端不回滚）。 */}
       {busy
         ? <button className="btn" onClick={() => { abortRef.current = true }} title="发出取消：完成当前文件后停止上传（传输中的单个文件不可中断）">取消导入</button>
         : <button className="btn" onClick={onClose}>取消</button>}
-      <button className="btn primary" disabled={busy} onClick={() => importedSlug ? onImported(importedSlug) : void submit()}>{importedSlug ? '查看已导入仓库' : busy ? '导入中…' : target === 'new' ? '创建仓库并导入' : mergePlan?.overlaps.length ? '确认替换同名文件并导入' : '比较并导入目标仓库'}</button>
+      <button className="btn primary" disabled={busy} onClick={() => importedSlug ? onImported(importedSlug) : void submit()}>{importedSlug ? '查看已导入仓库' : busy ? '导入中…' : !target ? '创建仓库并导入' : mergePlan?.overlaps.length ? '确认替换同名文件并导入' : '比较并导入目标仓库'}</button>
     </>}>
       <div className="community-form">
         <div className="rank-filter">
@@ -302,25 +282,21 @@ export function ImportToCloudModal({ api, activeProjectName, activeProjectPath, 
             ? `源目录：${activeProjectPath ?? '（未打开项目）'}`
             : `源目录：${pickedRoot ?? '尚未选择，请点击上方来源按钮'}`}
         </div>
-        <label>目标仓库<select value={target} disabled={busy} onChange={(event) => { setTarget(event.target.value); setMergePlan(null) }}><option value="new">新建仓库</option>{targets.map((repo) => <option key={repo.slug} value={repo.slug}>{repo.title}（{repo.slug}）</option>)}</select></label>
+        {targetRepo ? <div className="local-note">目标仓库：{targetRepo.title}</div> : (
+          <label>目标仓库<select value={target} disabled={busy} onChange={(event) => { setTarget(event.target.value); setMergePlan(null) }}>
+            <option value="">新建团队仓库</option>
+            {targets.map((repo) => <option key={repo.slug} value={repo.slug}>{repo.title}（{repo.slug}）</option>)}
+          </select></label>
+        )}
         {targetsError && <div className="community-warning">目标仓库列表加载失败：{targetsError}</div>}
-        {target !== 'new' && <label>目标子目录（可留空）<input value={prefix} disabled={busy} onChange={(event) => { setPrefix(event.target.value); setMergePlan(null) }} placeholder="例如 mods/my-mod" /></label>}
+        {target && <label>目标子目录（可留空）<input value={prefix} disabled={busy} onChange={(event) => { setPrefix(event.target.value); setMergePlan(null) }} placeholder="例如 units" /></label>}
         {mergePlan && mergePlan.overlaps.length > 0 && <div className="local-note"><strong>以下 {mergePlan.overlaps.length} 个同名文件将被替换，其余远端文件保留：</strong><div style={{ maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{mergePlan.overlaps.join('\n')}</div></div>}
-        {target === 'new' && <>
-        <label>仓库名称<input aria-label="仓库名称" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="名称（最多 128 字）" maxLength={128} /></label>
-        <input aria-label="仓库标识建议" value={slugSuggestion} onChange={(event) => setSlugSuggestion(event.target.value)} placeholder="标识建议（可留空，最终以服务端生成为准）" maxLength={64} />
-        <input aria-label="仓库简介" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="简介（最多 500 字）" maxLength={500} />
-        <select aria-label="仓库类型" value={repoType} onChange={(event) => setRepoType(event.target.value as CloudBagRepoType)}>
-          <option value="mod">单模组仓（兼容旧流程）</option>
-          <option value="collection">模组集合仓（整套或单个模组下载）</option>
-          <option value="asset">素材仓（素材、模板、地图）</option>
-        </select>
-        <select aria-label="可见性" value={visibility} onChange={(event) => setVisibility(event.target.value as CloudBagRepo['visibility'])}>
-          <option value="private">私有（仅成员）</option>
-          <option value="public">公开（广场可见）</option>
-          <option value="link">链接可见（持分享链接可读）</option>
-        </select>
-        <label>标签<input aria-label="仓库标签" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="标签（逗号分隔，最多 8 个）" /></label>
+        {!target && <>
+          <div className="local-note">{TEAM_REPO_NOTICE}</div>
+          <label>仓库名称<input aria-label="仓库名称" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="名称（最多 128 字）" maxLength={128} /></label>
+          <input aria-label="仓库标识建议" value={slugSuggestion} onChange={(event) => setSlugSuggestion(event.target.value)} placeholder="标识建议（可留空，最终以服务端生成为准）" maxLength={64} />
+          <input aria-label="仓库简介" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="简介（最多 500 字）" maxLength={500} />
+          <label>标签<input aria-label="仓库标签" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="标签（逗号分隔，最多 8 个）" /></label>
         </>}
         <input aria-label="版本说明" value={note} onChange={(event) => setNote(event.target.value)} placeholder="版本说明（必填，最多 600 字）" maxLength={600} />
         {phaseLabel && <div className="local-note" role="status">{phaseLabel}</div>}
@@ -379,8 +355,6 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
   }, [endpoint, onUnauthorized])
   const [repos, setRepos] = useState<CloudBagRepo[]>([])
   const [total, setTotal] = useState(0)
-  const [mine, setMine] = useState(true)
-  const [starred, setStarred] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
   const [page, setPage] = useState(1)
@@ -419,12 +393,11 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
     setError(null)
     try {
       // 真实请求：离线重试按钮同样走这里（离线时该请求会以网络错误失败并如实展示）
-      const result = await api.repos({ mine: mine && !starred, starred, q: searchKeyword || undefined, page })
+      const result = await api.repos({ mine: true, q: searchKeyword || undefined, page, pageSize: TEAM_REPO_PAGE_SIZE })
       if (!isCurrent()) return
       setRepos(result.items ?? [])
       setTotal(result.total ?? result.items?.length ?? 0)
       onReachabilityChange?.(true)
-      void retry
     } catch (err) {
       if (!isCurrent()) return
       setRepos([])
@@ -438,11 +411,14 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
         setRetrying(false)
       }
     }
-  }, [api, mine, starred, page, searchKeyword, gate.canBrowse, onReachabilityChange])
+  }, [api, page, searchKeyword, gate.canBrowse, onReachabilityChange])
 
   useEffect(() => {
     const timer = setTimeout(() => { void load() }, 0)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      loadGeneration.current++
+    }
   }, [load, refreshKey, listRefreshKey])
 
   // 门控先于「仓库详情」分支：离线/未登录时若 store 里残留 cloudBagSlug，绝不能直接
@@ -477,7 +453,7 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
 
   if (cloudBagSlug) {
     return api
-      // 返回列表时让列表重新取数：删除仓库/新发布后列表不能停在旧快照上。
+      // 返回列表时让列表重新取数：删除仓库或提交版本后列表不能停在旧快照上。
       // key 带上 refreshKey：头部「刷新云仓库数据」在仓库详情页同样必须真的重新取数。
       ? <CloudBagRepoView key={`${cloudBagSlug}:${refreshKey}`} api={api} slug={cloudBagSlug} gate={gate} onBack={() => { setCloudBagView({ slug: null }); setListRefreshKey((n) => n + 1) }} />
       : <PanelState kind="error" title="云仓库服务器地址无效" description="请在设置中检查云仓库服务器地址" />
@@ -492,38 +468,34 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
         </div>
       )}
       <div className="community-section community-toolbar">
-        <div className="rank-filter">
-          <button type="button" className={`rank-chip${mine && !starred ? ' active' : ''}`} aria-pressed={mine && !starred} onClick={() => { setMine(true); setStarred(false); setPage(1) }}>我的仓库</button>
-          <button type="button" className={`rank-chip${!mine && !starred ? ' active' : ''}`} aria-pressed={!mine && !starred} onClick={() => { setMine(false); setStarred(false); setPage(1) }}>广场</button>
-          <button type="button" className={`rank-chip${starred ? ' active' : ''}`} aria-pressed={starred} onClick={() => { setMine(false); setStarred(true); setPage(1) }}>我 Star 的仓库</button>
-        </div>
+        <h2 className="cloudbag-list-title">我的团队仓库</h2>
         <input
           aria-label="搜索仓库"
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter') { setSearchKeyword(keyword); setPage(1) } }}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { setSearchKeyword(keyword.trim()); setPage(1) } }}
           placeholder="搜索仓库"
         />
-        <button className="btn-sm" onClick={() => { setSearchKeyword(keyword); setPage(1) }}>搜索</button>
+        <button className="btn-sm" onClick={() => { setSearchKeyword(keyword.trim()); setPage(1) }}>搜索</button>
         <span className="grow" />
-        <button className="btn-sm" disabled={!gate.canWrite} title={gate.canWrite ? '创建新的模组仓库' : '请先完成邮箱认证后再创建仓库'} onClick={() => setCreateOpen(true)}>
-          创建仓库
+        <button className="btn-sm" disabled={!gate.canWrite} title={gate.canWrite ? '创建私有团队仓库' : '请先完成邮箱认证后再创建仓库'} onClick={() => setCreateOpen(true)}>
+          创建团队仓库
         </button>
-        <button className="btn-sm" disabled={!gate.canWrite} onClick={() => setImportOpen(true)}>从本地目录导入</button>
+        <button className="btn-sm" disabled={!gate.canWrite} onClick={() => setImportOpen(true)}>导入本地模组</button>
       </div>
-      {loading ? <PanelState kind="loading" title="加载云书包仓库…" /> : error
-        ? <PanelState kind="error" title="云书包加载失败" description={error} onRetry={() => void load(true)} />
+      {loading ? <PanelState kind="loading" title="加载团队仓库…" /> : error
+        ? <PanelState kind="error" title="团队仓库加载失败" description={error} onRetry={() => void load(true)} />
         : repos.length === 0
           ? (
             // 契约 §6.1：空态两个主按钮必须真实可用（创建模组仓库 / 从当前项目或 .rwmod 导入）
             <PanelState
               kind="empty"
               icon="cloud"
-              title={mine ? '还没有云书包仓库' : '暂无公开仓库'}
-              description={mine ? '创建仓库，或从当前项目 / .rwmod 导入你的第一个模组。' : '换个关键词试试。'}
-              action={mine ? <>
-                <button className="btn primary" disabled={!gate.canWrite} title={gate.canWrite ? '创建新的模组仓库' : '请先完成邮箱认证后再创建仓库'} onClick={() => setCreateOpen(true)}>
-                  <AppIcon name="plus" size={12} /> 创建模组仓库
+              title={searchKeyword ? '没有匹配的团队仓库' : '还没有团队仓库'}
+              description={searchKeyword ? '换个关键词，或清除搜索。' : '创建仓库或导入本地模组，也可以请仓库所有者将你添加为成员。'}
+              action={searchKeyword ? <button className="btn" onClick={() => { setKeyword(''); setSearchKeyword(''); setPage(1) }}>清除搜索</button> : <>
+                <button className="btn primary" disabled={!gate.canWrite} title={gate.canWrite ? '创建私有团队仓库' : '请先完成邮箱认证后再创建仓库'} onClick={() => setCreateOpen(true)}>
+                  <AppIcon name="plus" size={12} /> 创建团队仓库
                 </button>
                 <button
                   className="btn"
@@ -531,22 +503,22 @@ export function CloudBagContent({ onOpenLogin, onOpenSettings, onUnauthorized, r
                   title={gate.canWrite ? '建仓库并把本地项目或 .rwmod 作为初始文件树' : '请先完成邮箱认证后再导入'}
                   onClick={() => setImportOpen(true)}
                 >
-                  <AppIcon name="upload" size={12} /> 从当前项目导入
+                  <AppIcon name="upload" size={12} /> 导入本地模组
                 </button>
-              </> : undefined}
+              </>}
             />
           )
-          : <div className="post-list">{repos.map((repo) => <RepoCard key={repo.id} repo={repo} endpoint={endpoint} onOpen={() => setCloudBagView({ slug: repo.slug, section: 'files' })} />)}</div>}
-      {!loading && !error && total > 0 && (
+          : <div className="post-list">{repos.map((repo) => <RepoCard key={repo.id} repo={repo} onOpen={() => setCloudBagView({ slug: repo.slug, section: 'files' })} />)}</div>}
+      {!loading && !error && (total > 0 || page > 1) && (
         <div className="community-pagination">
           <span>共 {total} 个仓库</span>
           <span className="grow" />
           <button className="btn-sm" disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>上一页</button>
           <span>第 {page} 页</span>
-          <button className="btn-sm" disabled={page * 12 >= total} onClick={() => setPage((n) => n + 1)}>下一页</button>
+          <button className="btn-sm" disabled={page * TEAM_REPO_PAGE_SIZE >= total} onClick={() => setPage((n) => n + 1)}>下一页</button>
         </div>
       )}
-      {createOpen && api && <CreateRepoModal api={api} onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); void load() }} />}
+      {createOpen && api && <CreateRepoModal api={api} onClose={() => setCreateOpen(false)} onCreated={(slug) => { setCreateOpen(false); setCloudBagView({ slug, section: 'files' }) }} />}
       {importOpen && api && (
         <ImportToCloudModal
           api={api}

@@ -9,7 +9,7 @@ describe('desktop shell contract', () => {
     expect(DESKTOP_NAV_ITEMS.map((item) => item.id)).toEqual(['dashboard', 'cloudBag', 'editor', 'settings'])
     expect(DESKTOP_NAV_ITEMS.map((item) => item.label)).toEqual(['仪表盘', '云仓库', '工作区', '设置'])
     expect(DESKTOP_NAV_ITEMS.map((item) => item.en)).toEqual(['Dashboard', 'Cloud Repo', 'Workspace', 'Settings'])
-    expect(DESKTOP_NAV_ITEMS.map((item) => item.icon)).toEqual(['layout', 'share', 'code', 'settings'])
+    expect(DESKTOP_NAV_ITEMS.map((item) => item.icon)).toEqual(['layout', 'cloud', 'code', 'settings'])
   })
 
   it('cloud repo is the only online content surface and community content is gone', () => {
@@ -62,11 +62,11 @@ describe('desktop shell contract', () => {
     })
 
     it('keeps the cloud bag session state when leaving the surface and returning', () => {
-      store.getState().setCloudBagView({ slug: 'demo-repo', section: 'issues' })
+      store.getState().setCloudBagView({ slug: 'demo-repo', section: 'versions' })
       store.getState().setActiveSurface('editor')
       store.getState().setActiveSurface('cloudBag')
       expect(store.getState().cloudBagSlug).toBe('demo-repo')
-      expect(store.getState().cloudBagSection).toBe('issues')
+      expect(store.getState().cloudBagSection).toBe('versions')
     })
 
     it('closing the drawer state never leaks across surfaces', () => {

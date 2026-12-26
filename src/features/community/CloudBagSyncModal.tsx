@@ -25,18 +25,18 @@ import {
 } from '../../services/cloudBagTreeState'
 
 /**
- * 云书包手动同步弹窗（V1 仅两个动作：发布新版本 / 拉取版本；无自动同步）。
+ * 云书包手动同步弹窗（V1 仅两个动作：提交新版本 / 拉取版本；无自动同步）。
  * 冲突界面（A 本地变更 / B 远端 head 双栏，窄窗口上下堆叠）：数据源是服务端版本清单
- * 摘要而非 <<<<<<< 标记；两个出口 = 以本地发布新版本（base=远端 head）或 放弃本地改动拉取
+ * 摘要而非 <<<<<<< 标记；两个出口 = 以本地提交新版本（base=远端 head）或 放弃本地改动拉取
  * （主进程先备份再覆盖，失败自动回滚）。
- * 状态判定不再用 git status 冒充「相对锚点基线的改动」（发布不改 git，任何未提交项目
- * 每次成功同步后都会假报「本地有未发布修改」）：本地候选树（与发布第一趟同一扫描/哈希
+ * 状态判定不再用 git status 冒充「相对锚点基线的改动」（提交不改 git，任何未提交项目
+ * 每次成功同步后都会假报「本地有未提交修改」）：本地候选树（与提交第一趟同一扫描/哈希
  * 口径）与服务端基线版本树按规范摘要比较；旧锚点 digest 为空时从服务端基线树补齐并迁移。
  */
 
 /**
  * 版本说明输入弹窗：Electron 渲染层把 window.prompt 覆写为直接抛错
- * （prompt 不受支持），所以发布/冲突重推必须用应用内输入框，否则点击即抛错、
+ * （prompt 不受支持），所以提交/冲突重推必须用应用内输入框，否则点击即抛错、
  * 推送永不执行（桌面端永远创建不了第一个版本）。600 字上限与「不能为空」校验在此保留。
  */
 function VersionNoteModal({ title, initial, onCancel, onSubmit }: {
@@ -55,7 +55,7 @@ function VersionNoteModal({ title, initial, onCancel, onSubmit }: {
   return (
     <Modal title={title} onClose={onCancel} footer={<>
       <button className="btn" onClick={onCancel}>取消</button>
-      <button className="btn primary" onClick={submit}>发布</button>
+      <button className="btn primary" onClick={submit}>提交</button>
     </>}>
       <div className="community-form">
         <textarea
@@ -142,7 +142,7 @@ function ConflictChoice({ conflict, localChanges, onPushLocal, onPullRemote, bus
       </div>
       {error && <div className="community-warning">{error}</div>}
       <div className="cloudbag-unsupported-row">
-        <button className="btn primary" disabled={busy} onClick={onPushLocal}>以本地发布新版本（先核对差异）</button>
+        <button className="btn primary" disabled={busy} onClick={onPushLocal}>以本地提交新版本（先核对差异）</button>
         <button className="btn" disabled={busy} onClick={onPullRemote}>放弃本地改动，拉取远端（先自动备份）</button>
       </div>
       <div className="local-note">V1 无自动合并：必须二选一。「放弃本地改动」会把远端 head 恢复到本地项目，被覆盖文件先备份到 .ohmytx/backup/。</div>
@@ -178,7 +178,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
    * 服务端的幂等重放（响应丢失但版本已落库）才生效，避免重试多建一个重复版本。 */
   const opIdRef = useRef<{ base: number; id: string } | null>(null)
   /** 判定结果的世代：同步操作改写锚点（成功）或产生冲突结论时递增，使仍在途的
-   * 「读旧锚点」判定/差异请求作废，不能反过来覆盖刚写入的状态（发布后 onChanged
+   * 「读旧锚点」判定/差异请求作废，不能反过来覆盖刚写入的状态（提交后 onChanged
    * 刷新、项目/仓库切换、重试都靠它防止 stale 结果回灌）。 */
   const stateEpochRef = useRef(0)
   const scanGenerationRef = useRef(0)
@@ -204,7 +204,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
         setLocalState(judgeSyncState({ anchor: loaded, repoSlug: repo.slug, remoteHeadVersionNo: repo.headVersionNo, localChanged: null }))
         return
       }
-      // 本地候选树扫描 + sha256：与发布第一趟同一函数，state 与 A 栏同一条清单
+      // 本地候选树扫描 + sha256：与提交第一趟同一函数，state 与 A 栏同一条清单
       setChecking({ done: 0, total: 0 })
       try {
         const scan = await scanLocalTree(bridge, rootPath, {
@@ -220,7 +220,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
         if (isCancelled()) return
         setChecking(null)
         if (!baseline) {
-          // 基线不可得（旧锚点且服务端版本树取不到）：按「可能有未发布修改」保守处理，
+          // 基线不可得（旧锚点且服务端版本树取不到）：按「可能有未提交修改」保守处理，
           // 不回退 git（git 与基线树不是同一问题，长期假报）；网络恢复后重开自动补齐。
           setBaselineUnknown(true)
           setLocalState(judgeSyncState({ anchor: loaded, repoSlug: repo.slug, remoteHeadVersionNo: repo.headVersionNo, localChanged: null }))
@@ -305,7 +305,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
         () => {
           setAnchor(nextAnchor)
           setLocalState((current) => syncStateAfterPush(current, 'pushed'))
-          setMessage(`已发布新版本 #${outcome.versionNo}（${outcome.uploaded.length} 个文件）。`)
+          setMessage(`已提交新版本 #${outcome.versionNo}（${outcome.uploaded.length} 个文件）。`)
           // A 栏清单基于旧基线，已随基线推进作废；下一次冲突会按新基线重算。
           setLocalChanges(undefined)
         },
@@ -313,7 +313,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
           // 服务端已成功，但本地锚点没落盘：基线丢失，必须显式告知而不是假成功
           setAnchor(null)
           setLocalState('unbound')
-          setError(`版本已发布 #${outcome.versionNo}，但本地锚点写入失败（${anchorError instanceof Error ? anchorError.message : String(anchorError)}）：下次打开会显示未绑定，请重试同步以重建基线。`)
+          setError(`版本已提交 #${outcome.versionNo}，但本地锚点写入失败（${anchorError instanceof Error ? anchorError.message : String(anchorError)}）：下次打开会显示未绑定，请重试同步以重建基线。`)
         },
       )
       onChanged()
@@ -416,11 +416,11 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
     ? foreignAnchor
       ? `本项目已绑定仓库「${foreignAnchor.repoSlug}」（基线版本 #${foreignAnchor.baselineSeq}），与当前仓库「${repo.slug}」不是同一个`
       : `绑定仓库 ${anchor.repoSlug}，基线版本 #${anchor.baselineSeq}`
-    : '本地项目尚未绑定云书包仓库（发布第一个版本后自动绑定）'
+    : '本地项目尚未绑定云书包仓库（提交第一个版本后自动绑定）'
   const stateLabel: Record<SyncState, string> = {
     unbound: foreignAnchor ? '未绑定到本仓库' : '未绑定',
     clean: '本地与远端一致',
-    'local-ahead': '本地有未发布修改',
+    'local-ahead': '本地有未提交修改',
     'remote-ahead': '远端有新版本可拉取',
     conflict: '双向都有修改（冲突）',
   }
@@ -429,11 +429,11 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
   const pullAllowed = localState !== 'clean' && localState !== 'conflict'
   const STATE_HINTS: Record<SyncState, string> = {
     unbound: foreignAnchor
-      ? `本项目当前绑定仓库「${foreignAnchor.repoSlug}」（基线 #${foreignAnchor.baselineSeq}），与「${repo.slug}」不同，因此不按本仓库的 head 判定四分态。发布会以本仓库为基线重设绑定；拉取会先用本仓库的版本覆盖项目文件。两者都会把绑定改为「${repo.slug}」并重设基线，点击后需再确认一次。`
-      : '本地项目尚未绑定该仓库：可发布首版本，或先拉取远端版本建立基线。',
+      ? `本项目当前绑定仓库「${foreignAnchor.repoSlug}」（基线 #${foreignAnchor.baselineSeq}），与「${repo.slug}」不同，因此不按本仓库的 head 判定四分态。提交会以本仓库为基线重设绑定；拉取会先用本仓库的版本覆盖项目文件。两者都会把绑定改为「${repo.slug}」并重设基线，点击后需再确认一次。`
+      : '本地项目尚未绑定该仓库：可提交首版本，或先拉取远端版本建立基线。',
     clean: '本地与远端一致，无需同步。',
-    'local-ahead': '仅本地有修改：建议发布新版本；拉取会覆盖本地修改（先自动备份）。',
-    'remote-ahead': '仅远端有新版本：请拉取；发布需先拉取以免乐观锁冲突。',
+    'local-ahead': '仅本地有修改：建议提交新版本；拉取会覆盖本地修改（先自动备份）。',
+    'remote-ahead': '仅远端有新版本：请拉取；提交需先拉取以免乐观锁冲突。',
     conflict: '双向都有修改：请在下方冲突界面二选一（V1 无自动合并）。',
   }
   const stateHint = STATE_HINTS[localState]
@@ -449,7 +449,7 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
     if (foreignAnchor) {
       if (!window.confirm(`${REBIND_NOTICE}\n\n${PULL_NOTICE}\n\n继续？`)) return
     } else if (localState === 'local-ahead') {
-      if (!window.confirm('拉取会覆盖本地未发布的修改（被覆盖文件先自动备份到 .ohmytx/backup/）。继续？')) return
+      if (!window.confirm('拉取会覆盖本地未提交的修改（被覆盖文件先自动备份到 .ohmytx/backup/）。继续？')) return
     } else if (!window.confirm(PULL_NOTICE)) {
       return
     }
@@ -469,27 +469,27 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
       <button className="btn" onClick={onClose}>关闭</button>
     </>}>
       <div className="local-note">{summary}，本地项目：{projectName}，状态：{stateLabel[localState]}</div>
-      {/* 四分态（契约 §6.4）约束动作而不只是显示：仅本地变→引导发布；仅远端新→拉取；
+      {/* 四分态（契约 §6.4）约束动作而不只是显示：仅本地变→引导提交；仅远端新→拉取；
           双向变→二选一；clean→无动作。 */}
       <div className="local-note" role="status">{stateHint}</div>
       {/* 基线不可得（旧锚点迁移时服务端版本树取不到/网络失败）：无法与基线比对时按
-          「可能有未发布修改」保守处理，必须明示而不是谎报「一致」，也不回退 git 口径。 */}
+          「可能有未提交修改」保守处理，必须明示而不是谎报「一致」，也不回退 git 口径。 */}
       {anchor && !foreignAnchor && baselineUnknown && localState !== 'unbound' && (
-        <div className="local-note">无法完成本地树与锚点基线的核对（本地扫描失败，或基线版本清单不可得/旧锚点摘要迁移未完成）：已按「可能有未发布修改」保守处理，不会声称已同步；网络恢复后重新打开本弹窗会自动从服务端补齐基线摘要。</div>
+        <div className="local-note">无法完成本地树与锚点基线的核对（本地扫描失败，或基线版本清单不可得/旧锚点摘要迁移未完成）：已按「可能有未提交修改」保守处理，不会声称已同步；网络恢复后重新打开本弹窗会自动从服务端补齐基线摘要。</div>
       )}
       {!conflictView && (
         <div className="cloudbag-unsupported-row">
           <button
             className={publishAllowed ? 'btn primary' : 'btn'}
             disabled={busy || !publishAllowed}
-            onClick={() => requestPush(repoHead, foreignAnchor ? `以本地项目绑定到「${repo.slug}」并发布` : '从本地发布新版本')}
+            onClick={() => requestPush(repoHead, foreignAnchor ? `以本地项目绑定到「${repo.slug}」并提交` : '从本地提交新版本')}
             title={publishAllowed
               ? '把本地修改上传为新版本（乐观锁 base=head）'
               : localState === 'remote-ahead' ? '远端已有新版本，请先拉取（避免乐观锁冲突）'
               : localState === 'conflict' ? '双向都有修改，请在下方冲突界面二选一'
-              : '本地与远端一致，无需发布'}
+              : '本地与远端一致，无需提交'}
           >
-            <AppIcon name="upload" size={12} /> 发布新版本
+            <AppIcon name="upload" size={12} /> 提交新版本
           </button>
           <button
             className={localState === 'remote-ahead' ? 'btn primary' : 'btn'}
@@ -547,15 +547,15 @@ export function CloudBagSyncModal({ api, rootPath, projectName, repo, onClose, o
           localChanges={localChanges ?? null}
           busy={busy}
           error={error}
-          onPushLocal={() => requestPush(conflictView.headVersionNo, '以远端新版本为基础发布')}
+          onPushLocal={() => requestPush(conflictView.headVersionNo, '以远端新版本为基础提交')}
           onPullRemote={() => {
-            if (!window.confirm('「放弃本地改动」会把远端 head 覆盖到本地项目，本地未发布的修改会先备份到 .ohmytx/backup/。继续？')) return
+            if (!window.confirm('「放弃本地改动」会把远端 head 覆盖到本地项目，本地未提交的修改会先备份到 .ohmytx/backup/。继续？')) return
             void runPull(conflictView.headVersionNo)
           }}
         />
       )}
       <div className="local-note">
-        同步仅手动触发；不做文件监听与自动上传。桌面 V1 单文件与单次导出/拉取上限均为 {formatBytes(50 * 1024 * 1024)}
+        此窗口仅执行手动同步。桌面端单文件与单次导出/拉取上限均为 {formatBytes(50 * 1024 * 1024)}
         （服务端导出上限为 512 MiB，更大的仓库请在云仓库网页端操作）。非 UTF-8 编码（GBK/ANSI）的文本文件会被跳过而不改写上传。
       </div>
       {notePrompt && (

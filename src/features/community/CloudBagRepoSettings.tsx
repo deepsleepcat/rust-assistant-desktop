@@ -5,21 +5,18 @@ import type { CloudBagApi, CloudBagRepo } from '../../services/cloudBagApi'
 export function SettingsView({ api, repo, canWrite, onChanged, onDeleted }: { api: CloudBagApi; repo: CloudBagRepo; canWrite: boolean; onChanged: () => void; onDeleted: () => void }) {
   const [title, setTitle] = useState(repo.title)
   const [description, setDescription] = useState(repo.description)
-  const [visibility, setVisibility] = useState<CloudBagRepo['visibility']>(repo.visibility)
   const [tags, setTags] = useState((repo.tags ?? []).join(', '))
   const [busy, setBusy] = useState(false)
   const [destroying, setDestroying] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const isOwner = repo.myRole === 'owner'
   const save = async () => {
-    // 帖子功能已下线：不再展示「关联帖子 ID」，保存时不发送 post_id（后端保留原值）。
     setBusy(true)
     setMessage(null)
     try {
       await api.updateRepo(repo.slug, {
         title: title.trim(),
         description: description.trim(),
-        visibility,
         tags: tags.split(/[,，]/).map((item) => item.trim()).filter(Boolean).slice(0, 8),
       })
       setMessage('已保存仓库设置')
@@ -55,25 +52,7 @@ export function SettingsView({ api, repo, canWrite, onChanged, onDeleted }: { ap
       <div className="community-form">
         <label>仓库名称<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={128} /></label>
         <label>仓库简介<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} rows={4} /></label>
-        <label>可见性<select aria-label="可见性" value={visibility} onChange={(event) => setVisibility(event.target.value as CloudBagRepo['visibility'])}>
-          <option value="private">私有</option>
-          <option value="public">公开</option>
-          <option value="link">链接可见</option>
-        </select></label>
         <label>标签<input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="逗号分隔，最多 8 个" /></label>
-        <div className="cloudbag-unsupported-row">
-          {/* V1 未支持的能力：保留按钮以表达「曾经/将来会有」，但用 aria-disabled（而非
-              disabled）——disabled 元素不可聚焦，键盘与读屏用户既取不到 title 也无法触发，
-              触屏用户同样拿不到悬停提示。可聚焦 + 可读的说明行覆盖三类用户。 */}
-          <button className="btn-sm" aria-disabled="true" title="未支持：网页端在线编辑仓库文件">在线编辑</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：PR 评审">PR 评审</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：Fork 仓库">Fork</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：Wiki">Wiki</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：CI 构建">CI 构建</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：实时多人协同编辑">协同编辑</button>
-          <button className="btn-sm" aria-disabled="true" title="未支持：超过 50 MiB 的两阶段大文件上传">大文件直传</button>
-        </div>
-        <div className="local-note">以上功能尚未开放；Issues 和 Star 可从仓库页直接使用。</div>
       </div>
       {message && <div className={`local-note${message === '已保存仓库设置' ? '' : ' community-warning'}`} role="status">{message}</div>}
       <div className="cloudbag-unsupported-row">

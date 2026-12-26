@@ -1,27 +1,19 @@
 import { ImportToCloudModal } from './CloudBagPanel'
 import { CloudBagRepoHeader } from './CloudBagRepoHeader'
 import { CloudBagReadme } from './CloudBagReadme'
-import { CloudBagIssues } from './CloudBagIssues'
-import { CloudBagPublish } from './CloudBagPublish'
 import { autoSyncKey, configureAutoSync, useCloudBagAutoSync } from '../../services/cloudBagAutoSync'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PanelState } from '../../components/PanelState'
 import { useWorkspaceStore } from '../../stores/workspace'
 import type { CloudBagApi, CloudBagRepo, CloudBagTreeEntry } from '../../services/cloudBagApi'
-import { buildCloudBagTree, formatBytes, repoDeepLink, type CloudBagGate } from './cloudBagData'
+import { buildCloudBagTree, formatBytes, type CloudBagGate } from './cloudBagData'
 import { CloudBagSyncModal } from './CloudBagSyncModal'
-import { CloudBagPublicationHistory } from './CloudBagPublicationHistory'
 import { TreeNodeRow, FilePreviewModal } from './CloudBagRepoFiles'
 import { VersionsView } from './CloudBagRepoVersions'
 import { MembersView } from './CloudBagRepoMembers'
 import { SettingsView } from './CloudBagRepoSettings'
 
-/**
- * 云书包仓库详情（GitHub 风格映射）：头部元数据 + 文件树/版本/成员/设置四子页签。
- * V1 文件树只读（网页在线编辑属未支持清单）；同步（发布/拉取）仅手动触发。
- */
-
-const SECTION_LABELS = { files: '文件', issues: 'Issues', versions: '版本与发布', members: '成员', settings: '设置' } as const
+const SECTION_LABELS = { files: '文件', versions: '版本历史', members: '成员', settings: '设置' } as const
 type RepoSection = keyof typeof SECTION_LABELS
 
 export function CloudBagRepoView({ api, slug, gate, onBack }: {
@@ -47,10 +39,6 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
   const [syncOpen, setSyncOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [syncHint, setSyncHint] = useState('')
-  const [copied, setCopied] = useState(false)
-  const [starBusy, setStarBusy] = useState(false)
-  const [publicationRevision, setPublicationRevision] = useState(0)
-  const starLock = useRef(false)
   const loadGeneration = useRef(0)
   const treeGeneration = useRef(0)
 
@@ -61,6 +49,7 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
   const loadTreePage = useCallback(async (versionNo: number, cursor: string | null, append: boolean) => {
     const generation = ++treeGeneration.current
     if (append) setTreeLoadingMore(true)
+    else setTree(null)
     try {
       const result = await api.tree(slug, versionNo, cursor ?? undefined, 500)
       if (generation !== treeGeneration.current) return
@@ -83,6 +72,7 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
     try {
       const detail = await api.repo(slug)
       if (generation !== loadGeneration.current) return
+      if (!detail.myRole) throw new Error('你已不是该仓库的成员。')
       setRepo(detail)
       if (!(detail.headVersionNo > 0)) {
         // 仓库还没有版本：不存在可读版本树，直接置空（api.tree(slug, 0) 必失败，
@@ -96,10 +86,13 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
       await loadTreePage(detail.headVersionNo, null, false)
     } catch (err) {
       if (generation === loadGeneration.current) {
+        treeGeneration.current++
         setRepo(null)
         setTree(null)
+        setTreeLoadingMore(false)
         setPreviewPath(null)
         setSyncOpen(false)
+        setImportOpen(false)
         setError(err instanceof Error ? err.message : String(err))
       }
     }
@@ -107,7 +100,11 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
 
   useEffect(() => {
     const timer = setTimeout(() => { void loadRepo() }, 0)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      loadGeneration.current++
+      treeGeneration.current++
+    }
   }, [loadRepo])
 
   if (error && !repo) {
@@ -123,7 +120,6 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
   }
   if (!repo) return <PanelState kind="loading" title="加载仓库详情…" />
 
-  const deepLink = repoDeepLink(endpoint, repo.slug)
   const autoBinding = userId && activeProject ? autoBindings[autoSyncKey(endpoint, userId, activeProject.rootPath, repo.slug)] : undefined
   const configure = (action: 'enable' | 'pause' | 'disable') => {
     if (!activeProject) {
@@ -137,13 +133,14 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
   // 仓库级角色门控：与网页端 isEditor 对齐——非成员/查看者即使邮箱已验证也无写权限，
   // 服务端（cloudbag_object.go / cloudbag_version.go 的 editor 档）必然拒绝。
   const canEditRepo = repo.myRole === 'owner' || repo.myRole === 'editor'
-  const canSync = gate.canWrite && canEditRepo && Boolean(activeProject)
+  const canSubmit = gate.canWrite && canEditRepo
+  const canSync = canSubmit && Boolean(activeProject)
   const syncTitle = !gate.canWrite
     ? '请先登录并完成邮箱认证（离线/未验证状态下不可同步）'
     : !canEditRepo
       ? `你在该仓库没有编辑权限（当前角色：${repo.myRole ?? '非成员'}）`
       : !activeProject
-        ? '先打开一个本地项目，再同步云书包'
+        ? '先打开一个本地项目，再同步仓库'
         : `与本地项目「${activeProject.name}」手动同步`
 
   return (
@@ -151,14 +148,15 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
       {/* repo 已加载后仍可能出错（删除仓库后刷新、树加载失败、权限被撤）：必须如实渲染，
           否则界面停在旧数据上，用户以为操作没生效 */}
       {error && <div className="local-note community-warning" role="status">{error}</div>}
-      <CloudBagRepoHeader repo={repo} onBack={onBack} onShare={() => setCloudBagView({ section: 'versions' })} deepLink={deepLink} copied={copied} onCopy={() => { void navigator.clipboard?.writeText(deepLink).then(() => setCopied(true)).catch(() => undefined) }} canSync={canSync} syncTitle={syncTitle} onSync={() => setSyncOpen(true)} canStar={gate.canWrite} starBusy={starBusy} onStar={() => {
-        if (starLock.current) return
-        starLock.current = true; setStarBusy(true)
-        void api.setStar(repo.slug, !repo.starred).then((result) => setRepo((current) => current ? { ...current, ...result } : null)).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err))).finally(() => { starLock.current = false; setStarBusy(false) })
-      }} />
-      <div className="cloudbag-actions"><button className="btn primary" disabled={!gate.canWrite || !canEditRepo} onClick={() => setImportOpen(true)}>上传文件 / 导入模组</button><button className="btn" disabled={!gate.canWrite || !canEditRepo} onClick={() => configure(autoBinding?.enabled && !autoBinding.paused ? 'pause' : 'enable')}>{autoBinding?.enabled && !autoBinding.paused ? '暂停自动同步' : '开启自动同步'}</button>{autoBinding?.enabled && <button className="btn" onClick={() => configure('disable')}>关闭自动同步</button>}<span className="local-note" role="status">{autoBinding?.message ?? '自动同步已关闭'}{autoBinding?.progress ? `，${autoBinding.progress.done}/${autoBinding.progress.total}` : ''}</span><button className="btn" disabled={!canEditRepo || !gate.canWrite} onClick={() => setCloudBagView({ section: 'versions' })}>发布 / 分享</button></div>
+      <CloudBagRepoHeader repo={repo} onBack={onBack} canSync={canSync} syncTitle={syncTitle} onSync={() => setSyncOpen(true)} />
+      <div className="cloudbag-actions">
+        <button className="btn" disabled={!canSubmit} onClick={() => setImportOpen(true)}>导入文件</button>
+        <button className="btn" disabled={!canSubmit} onClick={() => configure(autoBinding?.enabled && !autoBinding.paused ? 'pause' : 'enable')}>{autoBinding?.enabled && !autoBinding.paused ? '暂停自动同步' : '开启自动同步'}</button>
+        {autoBinding?.enabled && <button className="btn" onClick={() => configure('disable')}>关闭自动同步</button>}
+        <span className="local-note" role="status">{autoBinding?.message ?? '自动同步已关闭'}{autoBinding?.progress ? `，${autoBinding.progress.done}/${autoBinding.progress.total}` : ''}</span>
+      </div>
       {syncHint && <p className="local-note" role="status">{syncHint}</p>}
-      {importOpen && <ImportToCloudModal api={api} initialTarget={repo.slug} activeProjectName={activeProject?.name ?? null} activeProjectPath={activeProject?.rootPath ?? null} onClose={() => setImportOpen(false)} onImported={() => { setImportOpen(false); void loadRepo() }} onRepoCreated={() => void loadRepo()} />}
+      {importOpen && canSubmit && <ImportToCloudModal api={api} targetRepo={repo} activeProjectName={activeProject?.name ?? null} activeProjectPath={activeProject?.rootPath ?? null} onClose={() => setImportOpen(false)} onImported={() => { setImportOpen(false); setCloudBagView({ section: 'versions' }) }} onRepoCreated={() => void loadRepo()} />}
       <div className="community-tabs" role="tablist" aria-label="仓库内容页签" onKeyDown={(event) => {
         // 与社区主页签条同一键盘约定：roving tabindex + ←/→ 跳转焦点
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -222,22 +220,16 @@ export function CloudBagRepoView({ api, slug, gate, onBack }: {
       {tree && <CloudBagReadme key={`${slug}:${repo.headVersionNo}`} api={api} slug={slug} versionNo={repo.headVersionNo} files={tree} />}
       </main><aside className="cloudbag-repository-about" aria-label="仓库信息">
         <section><h3>关于仓库</h3><p>{repo.description || '仓库尚未填写简介。'}</p><div className="mod-tags">{(repo.tags ?? []).map((tag) => <span className="badge" key={tag}>{tag}</span>)}</div></section>
-        <section><h3>仓库数据</h3><dl><div><dt>文件大小</dt><dd>{formatBytes(repo.totalSize)}</dd></div><div><dt>版本</dt><dd>{repo.versionCount}</dd></div>{repo.starCount !== undefined && <div><dt>Star</dt><dd>{repo.starCount}</dd></div>}{repo.openIssueCount !== undefined && <div><dt>未关闭 Issues</dt><dd>{repo.openIssueCount}</dd></div>}</dl>{repo.quota && <p className="local-note">配额 {formatBytes(repo.quota.usedBytes)} / {formatBytes(repo.quota.limitBytes)}</p>}</section>
-        <section><h3>发布与协作</h3><button className="btn" onClick={() => setCloudBagView({ section: 'versions' })}>查看发布与分享</button>{repo.myRole && <button className="btn" onClick={() => setCloudBagView({ section: 'members' })}>查看仓库成员</button>}</section>
+        <section><h3>仓库数据</h3><dl><div><dt>文件大小</dt><dd>{formatBytes(repo.totalSize)}</dd></div><div><dt>版本</dt><dd>{repo.versionCount}</dd></div></dl>{repo.quota && <p className="local-note">配额 {formatBytes(repo.quota.usedBytes)} / {formatBytes(repo.quota.limitBytes)}</p>}</section>
       </aside></div>}
-      {section === 'issues' && <CloudBagIssues api={api} repo={repo} canWrite={gate.canWrite} onChanged={() => void loadRepo()} />}
-      {section === 'versions' && <>
-        {canEditRepo && <CloudBagPublish api={api} repo={repo} canWrite={gate.canWrite && canEditRepo} onChanged={() => { setPublicationRevision((value) => value + 1); void loadRepo() }} />}
-        <VersionsView api={api} repo={repo} canWrite={gate.canWrite && canEditRepo} onChanged={() => void loadRepo()} />
-        <CloudBagPublicationHistory api={api} slug={repo.slug} isEditor={canEditRepo} canWrite={gate.canWrite && canEditRepo} revision={publicationRevision} />
-      </>}
+      {section === 'versions' && <VersionsView api={api} repo={repo} canWrite={canSubmit} onChanged={() => void loadRepo()} />}
       {section === 'members' && <MembersView api={api} repo={repo} canWrite={gate.canWrite} />}
       {section === 'settings' && <SettingsView api={api} repo={repo} canWrite={gate.canWrite} onChanged={() => void loadRepo()} onDeleted={onBack} />}
       </div>
       {previewPath && repo.headVersionNo > 0 && (
         <FilePreviewModal api={api} slug={repo.slug} versionNo={repo.headVersionNo} path={previewPath} onClose={() => setPreviewPath(null)} />
       )}
-      {syncOpen && activeProject && (
+      {syncOpen && canSync && activeProject && (
         <CloudBagSyncModal
           api={api}
           rootPath={activeProject.rootPath}

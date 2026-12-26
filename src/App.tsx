@@ -243,7 +243,7 @@ export function App() {
               : <SurfaceAuthGate surfaceLabel="仪表盘" description="登录后才能读取真实余额、准确 Token 用量和调用日志。" />,
             cloudBag: signedIn
               ? <CloudBagSurface key={`${settings.ai.communityEndpoint}:${communityAuth.user?.id ?? ''}`} />
-              : <SurfaceAuthGate surfaceLabel="云仓库" description="登录后才能访问云仓库版本、文件树与下载授权。" />,
+              : <SurfaceAuthGate surfaceLabel="云仓库" description="登录后可以访问你创建或加入的团队仓库。" />,
             settings: <SettingsPage />,
           }} />
         </main>

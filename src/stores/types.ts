@@ -72,7 +72,7 @@ export interface WorkspaceStoreState {
   /** 云书包当前打开的仓库 slug（会话内状态，切页签不丢位置） */
   cloudBagSlug: string | null
   /** 云书包仓库页内的子页签 */
-  cloudBagSection: 'files' | 'issues' | 'versions' | 'members' | 'settings'
+  cloudBagSection: 'files' | 'versions' | 'members' | 'settings'
   /** Browser-auth community session; the token remains only in main-process safeStorage. */
   communityAuth: CommunityAuthState
   /** M7：代码表浏览弹窗 */
@@ -223,7 +223,7 @@ export interface WorkspaceStoreActions {
   /** 切换中心工作面；设置页会记录返回工作面。 */
   setActiveSurface(surface: WorkspaceSurface): void
   /** 云书包：打开/关闭仓库详情与子页签（会话内导航状态） */
-  setCloudBagView(patch: { slug?: string | null; section?: 'files' | 'issues' | 'versions' | 'members' | 'settings' }): void
+  setCloudBagView(patch: { slug?: string | null; section?: 'files' | 'versions' | 'members' | 'settings' }): void
   /** Refresh the community session from the saved token. */
   refreshCommunityAuth(): Promise<void>
   /** Sign in with username/password; the session token stays in main-process safeStorage. */

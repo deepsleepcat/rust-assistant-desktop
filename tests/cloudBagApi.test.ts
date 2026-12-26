@@ -61,16 +61,18 @@ describe('cloudBagApi 请求形状', () => {
       expect(url.searchParams.get('mine')).toBe('1')
       expect(url.searchParams.get('q')).toBe('坦克')
       expect(url.searchParams.get('page')).toBe('2')
+      expect(url.searchParams.get('page_size')).toBe('12')
+      expect(url.searchParams.has('starred')).toBe(false)
       expect((init as { authenticated?: boolean } | undefined)?.authenticated).toBe(true)
       expect(new Headers(init?.headers).has('Authorization')).toBe(false)
       return ok({ items: [], total: 0 })
     })
     const api = createCloudBagApi(ENDPOINT, fetcher)
-    await api.repos({ mine: true, q: '坦克', page: 2 })
+    await api.repos({ mine: true, q: '坦克', page: 2, pageSize: 12 })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it('创建仓库 POST body 符合契约（title/slug/visibility/tags；后端只认 slug）', async () => {
+  it('创建私有单模组仓库发送 repo_type、visibility 和服务端认可的 slug', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(new URL(String(input)).pathname).toBe('/api/community/cloudbag/repos')
       expect(init?.method).toBe('POST')
@@ -78,6 +80,7 @@ describe('cloudBagApi 请求形状', () => {
       // encoding/json 静默忽略（用户填的标识永不生效）。
       expect(JSON.parse(String(init?.body))).toEqual({
         title: '铁幕重坦',
+        repo_type: 'mod',
         slug: 'iron-curtain',
         description: '',
         visibility: 'private',
@@ -86,9 +89,20 @@ describe('cloudBagApi 请求形状', () => {
       return ok({ repo: { id: 1, slug: 'iron-curtain', title: '铁幕重坦', quota: { usedBytes: 0, limitBytes: 0 }, tags: ['陆军'] } })
     })
     const repo = await createCloudBagApi(ENDPOINT, fetcher).createRepo({
-      title: '铁幕重坦', slugSuggestion: 'iron-curtain', visibility: 'private', tags: ['陆军'],
+      title: '铁幕重坦', slugSuggestion: 'iron-curtain', repoType: 'mod', visibility: 'private', tags: ['陆军'],
     })
     expect(repo.slug).toBe('iron-curtain')
+  })
+
+  it('保存仓库资料不发送未修改的可见性或仓库类型', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new URL(String(input)).pathname).toBe('/api/community/cloudbag/repos/iron-curtain')
+      expect(init?.method).toBe('PUT')
+      expect(JSON.parse(String(init?.body))).toEqual({ title: '铁幕', description: '团队开发', tags: ['陆军'] })
+      return ok({ repo: { slug: 'iron-curtain', visibility: 'public', repoType: 'collection' } })
+    })
+    const repo = await createCloudBagApi(ENDPOINT, fetcher).updateRepo('iron-curtain', { title: '铁幕', description: '团队开发', tags: ['陆军'] })
+    expect(repo).toMatchObject({ visibility: 'public', repoType: 'collection' })
   })
 
   it('版本推送 POST body 带 base_version_no/message/client_op_id/files，可带 restore_from', async () => {

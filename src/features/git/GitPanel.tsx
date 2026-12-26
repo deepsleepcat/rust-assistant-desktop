@@ -307,7 +307,7 @@ export function GitPanel() {
           notify(`已推送到云仓库：新版本 #${outcome.versionNo}（${outcome.uploaded.length} 个文件）`)
         } catch (anchorError) {
           setAnchor(null)
-          notify(`版本已发布 #${outcome.versionNo}，但本地锚点写入失败（${anchorError instanceof Error ? anchorError.message : String(anchorError)}）：请重试同步以重建基线`)
+          notify(`版本已提交 #${outcome.versionNo}，但本地锚点写入失败（${anchorError instanceof Error ? anchorError.message : String(anchorError)}）：请重试同步以重建基线`)
         }
         setMessage('')
         afterChange()

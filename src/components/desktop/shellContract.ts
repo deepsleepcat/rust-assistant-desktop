@@ -10,7 +10,7 @@ interface DesktopNavItem {
 
 export const DESKTOP_NAV_ITEMS: readonly DesktopNavItem[] = [
   { id: 'dashboard', label: '仪表盘', en: 'Dashboard', icon: 'layout' },
-  { id: 'cloudBag', label: '云仓库', en: 'Cloud Repo', icon: 'share' },
+  { id: 'cloudBag', label: '云仓库', en: 'Cloud Repo', icon: 'cloud' },
   { id: 'editor', label: '工作区', en: 'Workspace', icon: 'code' },
   { id: 'settings', label: '设置', en: 'Settings', icon: 'settings' },
 ]

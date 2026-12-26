@@ -51,7 +51,7 @@ export function createUiSlice() {
         drawerSide: null,
       })
     },
-    setCloudBagView(patch: { slug?: string | null; section?: 'files' | 'issues' | 'versions' | 'members' | 'settings' }) {
+    setCloudBagView(patch: { slug?: string | null; section?: 'files' | 'versions' | 'members' | 'settings' }) {
       set((state) => ({
         cloudBagSlug: patch.slug !== undefined ? patch.slug : state.cloudBagSlug,
         cloudBagSection: patch.section ?? (patch.slug !== undefined ? 'files' : state.cloudBagSection),
