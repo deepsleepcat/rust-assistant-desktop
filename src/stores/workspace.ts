@@ -166,6 +166,7 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       templateLibraryOpen: false,
       gitInfoOpen: false,
       gitPanelOpen: false,
+      aiPanelOpen: false,
       rightPanelTab: null,
       gitSummary: null,
       // 磁盘内容变更计数（保存/回滚/解决冲突后 +1）：Git 面板订阅它自动刷新
@@ -177,6 +178,7 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       toast: null,
       aiStreamingConversationId: null,
       pendingApproval: null,
+      pendingLspApproval: null,
       editorJump: null,
       modDialog: null,
       modPackTask: null,

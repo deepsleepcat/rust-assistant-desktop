@@ -4,6 +4,7 @@
 import type { AppSettings, Conversation, EditorTab, ProjectInfo, TreeNode } from '../types/domain'
 import type { DiffLine } from '../types/diff'
 import type { ModImportKind } from '../types/bridge'
+import type { AiLspApprovalServer } from '../types/ai'
 import type { CommunityUser } from '../services/communityApi'
 
 export type CommunityAuthStatus = 'checking' | 'signed_out' | 'signed_in' | 'loading' | 'error' | 'offline'
@@ -84,8 +85,8 @@ export interface WorkspaceStoreState {
   gitInfoOpen: boolean
   /** feat/git-visual-center：编辑器右侧 Git 面板开合（状态栏芯片切换） */
   gitPanelOpen: boolean
-  /** 右侧面板当前页签（Git / 代码表）；null = 无活动页签 */
-  rightPanelTab: 'git' | 'codeTable' | null
+  aiPanelOpen: boolean
+  rightPanelTab: 'ai' | 'git' | 'codeTable' | null
   /** feat/git-visual-center：状态栏 Git 芯片摘要（null = 未加载或无项目；由 refreshGitSummary 维护） */
   gitSummary: { available: boolean; isRepo: boolean; branch: string; changedCount: number } | null
   /** 磁盘内容变更计数（保存/回滚/解决冲突后 +1）：Git 面板订阅它自动刷新，避免「改完文件面板不更新」 */
@@ -113,6 +114,13 @@ export interface WorkspaceStoreState {
     oldExists?: boolean
     /** 目标文件当前不存在（本次写入是新建） */
     newFile?: boolean
+  } | null
+  /** 待审批的本次语言服务启动请求；与文件写入审批完全分离。 */
+  pendingLspApproval: {
+    id: string
+    projectRoot: string
+    servers: AiLspApprovalServer[]
+    risk: string
   } | null
   /** 「定位到文件行」请求（质检清单跳转用）：{ path, line, seq }，seq 递增保证重复跳转同位置也生效 */
   editorJump: { path: string; line: number; seq: number } | null
@@ -233,8 +241,8 @@ export interface WorkspaceStoreActions {
   setGitInfoOpen(open: boolean): void
   /** feat/git-visual-center：开合右侧 Git 面板 */
   setGitPanelOpen(open: boolean): void
-  /** 右侧面板切换页签（Git / 代码表） */
-  setRightPanelTab(tab: 'git' | 'codeTable' | null): void
+  setAiPanelOpen(open: boolean): void
+  setRightPanelTab(tab: WorkspaceStoreState['rightPanelTab']): void
   /** feat/git-visual-center：刷新状态栏 Git 摘要（无项目/非编辑面时置 null） */
   refreshGitSummary(): Promise<void>
   /** 磁盘内容变更计数 +1（保存/回滚/解决冲突后调用；Git 面板订阅后自动刷新） */
@@ -256,6 +264,7 @@ export interface WorkspaceStoreActions {
   /** M4：向 AI 发送消息（流式） */
   sendAiMessage(conversationId: string, text: string): Promise<void>
   respondApproval(approved: boolean): Promise<void>
+  respondLspApproval(approved: boolean): Promise<void>
   /** M5：模组工具 */
   setModDialog(kind: 'createMod' | 'createUnit' | 'check' | 'optimize' | 'pack' | 'globalOp' | 'import' | 'translationRepair' | null): void
   createModProject(params: { title: string; description?: string; author?: string; version?: string; musicFiles?: string[]; musicExclusive?: boolean; updateUrl?: string }): Promise<void>

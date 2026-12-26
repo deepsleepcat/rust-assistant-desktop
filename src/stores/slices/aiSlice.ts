@@ -54,6 +54,18 @@ export function createAiSlice(deps: AiSliceDeps) {
       }
     },
 
+    async respondLspApproval(approved: boolean) {
+      const req = get().pendingLspApproval
+      if (!req) return
+      set({ pendingLspApproval: null })
+      try {
+        const accepted = await deps.bridge.ai.approve({ id: req.id, approved })
+        if (!accepted) get().notify('语言服务审批已过期，已按拒绝处理')
+      } catch (err) {
+        get().notify(`语言服务审批处理失败：${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
+
     /** 恢复到指定历史版本（任务 2）：主进程写回磁盘 → 刷新树 → 重读打开中的标签页。
      * 打开标签有未保存修改时先确认（恢复会覆盖这些修改），用户拒绝则不动作。
      * 注意：该版本若为「文件创建前」的快照，恢复 = 删除文件（主进程删除后返回 deleted）。 */
@@ -285,6 +297,20 @@ export function createAiSlice(deps: AiSliceDeps) {
               // 审批超时（用户未响应）：关闭弹窗，不打扰后续对话
               set({ pendingApproval: get().pendingApproval?.id === event.id ? null : get().pendingApproval })
             }
+            if (event.type === 'lsp_approval_request') {
+              set({
+                pendingLspApproval: {
+                  id: event.id,
+                  projectRoot: event.projectRoot,
+                  servers: event.servers,
+                  risk: event.risk,
+                },
+              })
+              armGuard()
+            }
+            if (event.type === 'lsp_approval_expired') {
+              set({ pendingLspApproval: get().pendingLspApproval?.id === event.id ? null : get().pendingLspApproval })
+            }
             if (event.type === 'done') {
               clearGuard()
               unsubscribe()
@@ -303,7 +329,7 @@ export function createAiSlice(deps: AiSliceDeps) {
                 const records = addUsageRecord(parseStoredUsage(await getBridge().store.get('aiUsage').catch(() => null)), usage)
                 await getBridge().store.set('aiUsage', records).catch(() => undefined)
               })()
-              set({ aiStreamingConversationId: null })
+              set({ aiStreamingConversationId: null, pendingApproval: null, pendingLspApproval: null })
               resolve()
             }
             if (event.type === 'error') {
@@ -312,6 +338,7 @@ export function createAiSlice(deps: AiSliceDeps) {
               set({
                 aiStreamingConversationId: null,
                 pendingApproval: null,
+                pendingLspApproval: null,
                 conversations: get().conversations.map((c) => c.id === conversationId
                   ? { ...c, messages: c.messages.map((m) => m.id === aiMessageId ? { ...m, content: `AI 请求失败：${event.message}` } : m) }
                   : c),
@@ -327,6 +354,7 @@ export function createAiSlice(deps: AiSliceDeps) {
           set({
             aiStreamingConversationId: null,
             pendingApproval: null,
+                pendingLspApproval: null,
             conversations: get().conversations.map((c) => c.id === conversationId
               ? { ...c, messages: c.messages.map((m) => m.id === aiMessageId ? { ...m, content: message } : m) }
               : c),
@@ -368,6 +396,7 @@ export function createAiSlice(deps: AiSliceDeps) {
               set({
                 aiStreamingConversationId: null,
                 pendingApproval: null,
+                pendingLspApproval: null,
                 conversations: get().conversations.map((c) => c.id === conversationId
                   ? { ...c, messages: c.messages.map((m) => m.id === aiMessageId ? { ...m, content: message } : m) }
                   : c),
@@ -385,6 +414,7 @@ export function createAiSlice(deps: AiSliceDeps) {
           set({
             aiStreamingConversationId: null,
             pendingApproval: null,
+                pendingLspApproval: null,
             conversations: get().conversations.map((c) => c.id === conversationId
               ? { ...c, messages: c.messages.map((m) => m.id === aiMessageId ? { ...m, content: message } : m) }
               : c),

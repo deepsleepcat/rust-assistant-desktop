@@ -38,12 +38,11 @@ describe('桌面应用发行边界', () => {
       'public/**',
       'build/icon.ico',
       'LICENSE',
-      'vendor/pi/LICENSE',
       'package.json',
     ])
     expect(build?.extraResources).toBeUndefined()
     expect(build?.extraFiles).toBeUndefined()
-    expect(build?.asarUnpack).toEqual(['node_modules/ffmpeg-static/**', 'public/agents/**'])
+    expect(build?.asarUnpack).toEqual(['node_modules/**', 'public/agents/**'])
   })
 
   it('does not map external Rusted Warfare research corpora into the desktop package', () => {

@@ -4,6 +4,10 @@ import { formatShortcut, resolveShortcuts } from '../utils/shortcuts'
 
 export function TitleBar() {
   const setCommandOpen = useWorkspaceStore((s) => s.setCommandOpen)
+  const aiActive = useWorkspaceStore((s) => s.activeSurface === 'editor' && s.aiPanelOpen && (
+    s.rightPanelTab === 'ai' || !(s.codeTableOpen || (s.gitPanelOpen && s.projects.some((p) => p.id === s.activeProjectId)))
+  ))
+  const setAiPanelOpen = useWorkspaceStore((s) => s.setAiPanelOpen)
   const overrides = useWorkspaceStore((s) => s.settings.keyboardShortcuts)
   const shortcuts = resolveShortcuts(overrides)
 
@@ -19,6 +23,16 @@ export function TitleBar() {
           <AppIcon name="search" size={14} />
           <span>搜索文件与命令…</span>
           {shortcuts.commandPalette && <span className="hint"><kbd>{formatShortcut(shortcuts.commandPalette)}</kbd></span>}
+        </button>
+        <button
+          type="button"
+          className="icon-btn titlebar-ai"
+          aria-label="AI 对话"
+          aria-pressed={aiActive}
+          title={aiActive ? '关闭 AI 对话' : '打开 AI 对话'}
+          onClick={() => setAiPanelOpen(!aiActive)}
+        >
+          <AppIcon name="message" size={18} />
         </button>
       </div>
       {window.rustAssistant?.platform === 'win32' && (

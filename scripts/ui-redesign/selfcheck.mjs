@@ -79,10 +79,12 @@ test('accept-real-png-content-only-as-selftest', () => {
 test('dependency-entry-points-ready-locks-stable', () => {
   const roots = [desktop, 'W:/mao/tx/ohmytx后端/ohmytx-ui-redesign-backend/community/web', 'W:/mao/tx/ohmytx后端/ohmytx-ui-redesign-backend/new-api/web', path.join(desktop, 'mobile')]
   for (const root of roots) assert.ok(fs.existsSync(path.join(root, 'node_modules/vite/bin/vite.js')))
-  assert.equal(hash(path.join(desktop, 'package-lock.json')), 'de2429e6d25cc2f9f696c449017fd89feb02cd63f9e269bb1ab04c47a61f4ee8')
+  const packageJson = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'))
+  assert.equal(packageJson.dependencies['@oh-my-pi/pi-coding-agent'], '19.8.14')
+  assert.equal(packageJson.dependencies.bun, '1.4.4')
+  assert.equal(hash(path.join(desktop, 'package-lock.json')), '5cee06328a4c519b523c38826f81da968b4a34b4757c3888583adfac7ade250a')
   assert.equal(hash(path.join(roots[1], 'package-lock.json')), '17cfeac3551bb7a173c48fbc1cb702fc316d267a11a887a2e13cdaa368347960')
   assert.equal(hash(path.join(roots[3], 'package-lock.json')), '1526d14a63a4d342f1e4e483fd8576422e4f0ec042ef2a12de13d67ef83e0b42')
-  for (const [name, vendor] of [['pi-agent-core', 'agent'], ['pi-ai', 'ai'], ['pi-telemetry', 'telemetry']]) assert.equal(fs.realpathSync(path.join(desktop, 'node_modules/@earendil-works', name)), fs.realpathSync(path.join(desktop, 'vendor/pi/packages', vendor)))
 })
 const result = { schemaVersion: 1, kind: 'contract-script-selfcheck-only', createdAt: new Date().toISOString(), results, suitesNotRun: ['fast', 'full', 'real GUI/HTTP/persistence operations'], note: 'evidence mode ran only a required missing-evidence negative check; never product acceptance', exitCode: results.every((entry) => entry.passed) ? 0 : 1 }
 fs.writeFileSync(path.join(out, 'result.json'), `${JSON.stringify(result, null, 2)}\n`)

@@ -201,6 +201,68 @@ function ApprovalDialogInner({
   )
 }
 
+export function LspApprovalDialog() {
+  const request = useWorkspaceStore((s) => s.pendingLspApproval)
+  const respond = useWorkspaceStore((s) => s.respondLspApproval)
+  if (!request) return null
+  return <LspApprovalDialogInner key={request.id} request={request} respond={respond} />
+}
+
+function LspApprovalDialogInner({
+  request,
+  respond,
+}: {
+  request: {
+    id: string
+    projectRoot: string
+    servers: Array<{
+      name: string
+      programPath: string
+      args: string[]
+      resolvedCommand: string
+      resolvedArgs: string[]
+      launcherPath: string
+      launcherArgs: string[]
+      cwd: string
+      sourceFiles: string[]
+      active: boolean
+    }>
+    risk: string
+  }
+  respond: (approved: boolean) => Promise<void>
+}) {
+  return (
+    <Modal
+      title="AI 请求启动语言服务"
+      onClose={() => void respond(false)}
+      spacious
+      footer={
+        <>
+          <button className="btn" onClick={() => void respond(false)}>拒绝</button>
+          <button className="btn primary" onClick={() => void respond(true)}>仅本次允许</button>
+        </>
+      }
+    >
+      <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>项目：{request.projectRoot}</p>
+      <p style={{ margin: '8px 0 12px', color: 'var(--text-2)', fontSize: 12, lineHeight: 1.6 }}>{request.risk}</p>
+      <div style={{ display: 'grid', gap: 10 }}>
+        {request.servers.map((server) => (
+          <div key={server.name} style={{ padding: 10, border: '0.5px solid var(--border)', borderRadius: 8 }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>{server.name}{server.active ? '' : '（按需启动）'}</p>
+            <p style={{ margin: '6px 0 0', fontSize: 12, wordBreak: 'break-all' }}>程序：{server.programPath}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12, wordBreak: 'break-all' }}>参数：{JSON.stringify(server.args)}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12, wordBreak: 'break-all' }}>工作目录：{server.cwd}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12, wordBreak: 'break-all' }}>隔离启动器：{server.launcherPath} {JSON.stringify(server.launcherArgs)}</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-2)', wordBreak: 'break-all' }}>
+              来源：{server.sourceFiles.length > 0 ? server.sourceFiles.join('，') : 'oh-my-pi 默认配置'}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
 /** 带 props 的确认框（供组件局部使用） */
 export function ConfirmBox({
   title,

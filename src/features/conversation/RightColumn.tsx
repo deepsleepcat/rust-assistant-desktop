@@ -93,7 +93,7 @@ function ConversationViewSection() {
       ) : (
         <div className="conv-empty">
           <AppIcon name="tools" size={28} />
-          <div>{project ? '选择左侧对话开始' : '打开项目后即可创建 AI 对话'}</div>
+          <div>{project ? '选择或新建对话' : '打开项目后即可创建 AI 对话'}</div>
         </div>
       )}
       {renaming && (

@@ -133,6 +133,11 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
       ctx.ai.pendingApproval = null
       return true
     }
+    if (ctx.ai.pendingLspApproval && response && typeof response.id === 'string' && response.id === ctx.ai.pendingLspApproval.id) {
+      ctx.ai.pendingLspApproval.resolve(response.approved === true)
+      ctx.ai.pendingLspApproval = null
+      return true
+    }
     return false
   })
 
@@ -149,6 +154,10 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
     if (ctx.ai.pendingApproval) {
       ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
       ctx.ai.pendingApproval = null
+    }
+    if (ctx.ai.pendingLspApproval) {
+      ctx.ai.pendingLspApproval.resolve(false)
+      ctx.ai.pendingLspApproval = null
     }
     ctx.ai.streamActive = false
     return { aborted: true }
@@ -226,12 +235,35 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
         ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
         ctx.ai.pendingApproval = null
       }
+      if (ctx.ai.pendingLspApproval) {
+        ctx.ai.pendingLspApproval.resolve(false)
+        ctx.ai.pendingLspApproval = null
+      }
       ctx.ai.streamActive = false
     }, 15 * 60 * 1000)
+    let destroyCleanup: () => void = () => undefined
     try {
       const sender = event.sender
       // 固定通道：单窗口应用，事件只推给发起请求的窗口
       const channel = 'ai:stream'
+      const senderWithEvents = sender as unknown as WebContents
+      const rejectPendingApprovals = () => {
+        cancelled.current = true
+        cancelled.abort?.()
+        if (ctx.ai.pendingApproval) {
+          ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
+          ctx.ai.pendingApproval = null
+        }
+        if (ctx.ai.pendingLspApproval) {
+          ctx.ai.pendingLspApproval.resolve(false)
+          ctx.ai.pendingLspApproval = null
+        }
+      }
+      const canObserveDestroy = typeof senderWithEvents.once === 'function'
+      if (canObserveDestroy) {
+        senderWithEvents.once('destroyed', rejectPendingApprovals)
+        destroyCleanup = () => senderWithEvents.removeListener('destroyed', rejectPendingApprovals)
+      }
       // 项目根由渲染进程显式传入（持久化是防抖 300ms 写入，主进程读 store 可能拿到旧项目）。
       // 路径不可信，但只能指向用户打开过并已登记的项目。
       if (typeof projectRoot !== 'string' || !ctx.roots.has(normalizePath(projectRoot))) {
@@ -270,6 +302,16 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
           },
           cancelled,
           feedbackChannel,
+          (id, resolve) => {
+            if (cancelled.current) {
+              resolve(false)
+              return () => undefined
+            }
+            ctx.ai.pendingLspApproval = { id, resolve }
+            return () => {
+              if (ctx.ai.pendingLspApproval?.id === id) ctx.ai.pendingLspApproval = null
+            }
+          },
         )
       } else {
         // 流已取消则不发送（与 emit 静默一致，防旧流 error 命中新流监听器）
@@ -277,6 +319,7 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
       }
       return channel
     } finally {
+      destroyCleanup()
       clearTimeout(hardKill) // 流结束：取消强杀计时器
       // 所有权判断：只有本流仍是「当前活动流」时才清理全局状态——
       // abort 后用户已启动新流时，旧流的 finally 不能踩踏新流的审批/锁
@@ -284,6 +327,7 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
         ctx.ai.cancel = null
         ctx.ai.streamActive = false
         ctx.ai.pendingApproval = null
+        ctx.ai.pendingLspApproval = null
         ctx.ai.feedbackReceiver = null
       }
     }
