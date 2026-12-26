@@ -45,6 +45,43 @@ function asInt(value: unknown, min: number, max: number): number | null {
   return value
 }
 
+async function resolveUnitContent(unitFile: string, supplied: unknown): Promise<{ ok: true; content: string } | { ok: false; reason: string }> {
+  const limit = ENGINE_DLC_LIMITS.maxUnitContentBytes
+  const oversized = { ok: false as const, reason: '单位文件过大，已拒绝引擎渲染' }
+  if (typeof supplied === 'string') {
+    return Buffer.byteLength(supplied, 'utf8') > limit ? oversized : { ok: true, content: supplied }
+  }
+  if (supplied !== undefined) return { ok: false, reason: '单位文件正文必须为字符串' }
+
+  const unreadable = { ok: false as const, reason: '无法读取单位文件' }
+  try {
+    const before = await fs.lstat(unitFile)
+    if (!before.isFile()) return unreadable
+    const handle = await fs.open(unitFile, 'r')
+    try {
+      const stat = await handle.stat()
+      if (!stat.isFile() || stat.dev !== before.dev || stat.ino !== before.ino ||
+          normalizePath(await fs.realpath(unitFile)) !== normalizePath(unitFile)) return unreadable
+      if (stat.size > limit) return oversized
+      const buffer = Buffer.allocUnsafe(stat.size + 1)
+      let total = 0
+      while (total < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total)
+        if (!bytesRead) break
+        total += bytesRead
+      }
+      if (total > limit) return oversized
+      if (total !== stat.size) return { ok: false, reason: '单位文件读取期间发生变化，请重试' }
+      const content = buffer.toString('utf8', 0, total)
+      return Buffer.byteLength(content, 'utf8') > limit ? oversized : { ok: true, content }
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return unreadable
+  }
+}
+
 export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): void {
   /** 指定目录（userData 由主进程提供，渲染层无法影响其位置） */
   const rootOf = (): string => engineDlcDir(ctx.app.getPath('userData'))
@@ -230,14 +267,26 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
     if (team === null) return { ok: false, reason: '队伍参数超出允许范围' }
     const includeMeta = input.includeMeta === true
 
-    const { active } = await survey()
+    const unit = await resolveUnitContent(absUnit, input.unitContent)
+    if (!unit.ok) return unit
+
+    const { items } = await scanEngineDlcDir(rootOf())
+    let active: ResolvedEngineDlc | null = null
+    let picked: SessionDlc | null = null
+    for (const { dlc } of items) {
+      if (signal.aborted) return { ok: false, reason: '引擎渲染已取消' }
+      if (!dlc || (active && !dlc.sessionHostPath) || !(await isEngineDlcAllowed(ctx, dlc))) continue
+      active ??= dlc
+      if (dlc.sessionHostPath) {
+        picked = { dlc, sessionHostPath: dlc.sessionHostPath }
+        break
+      }
+    }
     if (!active) return { ok: false, reason: '没有已授权的引擎渲染 DLC' }
 
-    // ── 全局常驻会话路由：预览渲染复用启动预热的常驻进程（热态毫秒级）。
-    //    会话不可用或本次失败时返回 null，回退下方旧冷路径保底出图。 ──
-    const sessionRouted = await renderViaGlobalSession(signal, {
+    const sessionRouted = picked ? await renderViaGlobalSession(signal, picked, {
       unitFile: absUnit,
-      unitContent: typeof input.unitContent === 'string' ? input.unitContent : '',
+      unitContent: unit.content,
       projectRoot: normalizedRoot,
       frame,
       timeMs,
@@ -249,14 +298,14 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       showWreck: asBoolean(input.showWreck),
       width,
       height,
-    })
+    }) : null
     if (sessionRouted !== null) return sessionRouted
 
     return await runEngineDlcRender(
       active,
       {
         unitFile: absUnit,
-        unitContent: typeof input.unitContent === 'string' ? input.unitContent : '',
+        unitContent: unit.content,
         projectRoot: normalizedRoot,
         gamePath: typeof input.gamePath === 'string' ? input.gamePath : '',
         frame,
@@ -378,8 +427,10 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
     return { ok: true, overrides }
   }
 
+  type SessionDlc = { dlc: ResolvedEngineDlc; sessionHostPath: string }
+
   /** 找「已授权且带会话宿主」的 DLC：按目录名序稳定选择第一个可用项 */
-  const surveySessionDlc = async (): Promise<{ dlc: ResolvedEngineDlc; sessionHostPath: string } | { reason: string }> => {
+  const surveySessionDlc = async (): Promise<SessionDlc | { reason: string }> => {
     const root = rootOf()
     const { items } = await scanEngineDlcDir(root)
     for (const item of items) {
@@ -412,9 +463,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
   }
 
   /** 走全局常驻会话渲染一帧；返回 null = 会话不可用/本次失败，调用方回退冷路径 */
-  const renderViaGlobalSession = async (signal: AbortSignal, args: GlobalRenderArgs): Promise<EngineDlcRenderResult | null> => {
-    const picked = await surveySessionDlc()
-    if ('reason' in picked) return null // 只有旧版 DLC（无会话能力）才走冷路径
+  const renderViaGlobalSession = async (signal: AbortSignal, picked: SessionDlc, args: GlobalRenderArgs): Promise<EngineDlcRenderResult | null> => {
     if (signal.aborted) return { ok: false, reason: '引擎渲染已取消' }
     const key = globalOpenKey(args.unitFile, args.unitContent)
     // view 字段直通 render-session.cjs 的 normalizeView（team/timeMs 均原生支持）；
@@ -535,9 +584,6 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
       return { ok: false, reason: '无法校验单位文件真实路径，已拒绝' }
     }
 
-    const unitContent = typeof input.unitContent === 'string' ? input.unitContent : ''
-    if (Buffer.byteLength(unitContent, 'utf8') > ENGINE_DLC_LIMITS.maxUnitContentBytes) return { ok: false, reason: '单位文件过大，已拒绝引擎会话' }
-
     const view = asSessionView(input.view)
     if (!view.ok) return view
     const size = asSessionSize(input.size)
@@ -545,6 +591,8 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
 
     const picked = await surveySessionDlc()
     if ('reason' in picked) return { ok: false, reason: picked.reason }
+    const unit = await resolveUnitContent(absUnit, input.unitContent)
+    if (!unit.ok) return unit
 
     // 打开前+启动时双重校验授权（防确认窗口期间被替换/撤销）
     const fresh = await readEngineDlcDir(rootOf(), picked.dlc.id)
@@ -553,7 +601,7 @@ export function registerEngineDlcIpc(ctx: IpcContext, ipc: RegisterHandler): voi
     }
     return sessions.open(owner, ctx.nodeRuntime, fresh.dlc.sessionHostPath, fresh.dlc.dir, fresh.dlc.id, {
       unitFile: absUnit,
-      unitContent,
+      unitContent: unit.content,
       projectRoot: normalizedRoot,
       view: view.view,
       size: size.size,

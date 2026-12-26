@@ -166,7 +166,8 @@ export interface EngineDlcListResult {
 export interface EngineDlcRenderRequest {
   requestId?: string
   unitFile: string
-  unitContent: string
+  /** 缺省时读取磁盘；显式空字符串表示编辑器里的空文档。 */
+  unitContent?: string
   projectRoot: string
   gamePath: string
   frame: number

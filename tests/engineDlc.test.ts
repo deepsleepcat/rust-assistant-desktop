@@ -29,6 +29,7 @@ import { registerStoreIpc } from '../electron/storeIpc'
 import { registerEngineDlcIpc } from '../electron/engineDlcIpc'
 import {
   ENGINE_DLC_DIRNAME,
+  ENGINE_DLC_LIMITS,
   engineDlcDir,
   engineDlcSupportsAngle,
   parseEngineDlcManifest,
@@ -37,7 +38,8 @@ import {
   scanEngineDlcDir,
   toEngineDlcList,
 } from '../electron/engineDlc'
-import { ENGINE_DLC_ENABLED_KEY, fingerprintEntry, restoreEngineDlcGrants } from '../electron/engineDlcTrust'
+import { ENGINE_DLC_ENABLED_KEY, fingerprintEntry, restoreEngineDlcGrants, snapshotEngineDlc } from '../electron/engineDlcTrust'
+import { EngineDlcSessionManager } from '../electron/engineDlcSession'
 
 let tmp: string
 let ctx: IpcContext
@@ -782,6 +784,63 @@ describe('M42 DLC 授权锚与 IPC 边界', () => {
     })
     expect(result.ok).toBe(true)
     expect(result.dataUrl?.startsWith('data:image/png;base64,')).toBe(true)
+  }, 20_000)
+
+  it('渲染只扫描一次，优先使用已授权会话，程序变化后回退旧版渲染', async () => {
+    await writeDlc('a-legacy', GOOD_SCRIPT.replace('String(request.unitFile)', 'request.unitContent'))
+    const sessionDir = await writeDlc('b-session', GOOD_SCRIPT)
+    const sessionHost = path.join(sessionDir, 'session-host.cjs')
+    await fs.writeFile(sessionHost, '// session host')
+    const root = engineDlcDir(tmp)
+    for (const id of ['a-legacy', 'b-session']) {
+      const read = await readEngineDlcDir(root, id)
+      if (!read.ok) throw new Error(read.problem)
+      ctx.engineDlc.enabled.set(id, await snapshotEngineDlc(ctx, read.dlc))
+    }
+    const projectRoot = path.join(tmp, 'proj')
+    const unitFile = path.join(projectRoot, 'tank.ini')
+    await fs.mkdir(projectRoot)
+    await fs.writeFile(unitFile, '[graphics]')
+    ctx.roots.add(normalizePath(projectRoot))
+    const channels = registerAll()
+    const pngBase64 = PNG.sync.write(new PNG({ width: 1, height: 1 })).toString('base64')
+    const open = vi.spyOn(EngineDlcSessionManager.prototype, 'open').mockResolvedValue({
+      ok: true,
+      frame: { ok: true, status: 'rendered', generation: 1, size: { width: 1, height: 1 }, pixels: new Uint8Array(), bytes: 0, pngBase64 },
+    })
+    const readdir = vi.spyOn(fs, 'readdir')
+    const render = () => invoke<{ ok: boolean; dataUrl?: string }>(channels, 'dlc:render', {
+      unitFile, projectRoot, frame: 0, direction: 0, animationState: 'idle', width: 1, height: 1,
+    })
+    try {
+      expect(await render()).toMatchObject({ ok: true, dataUrl: `data:image/png;base64,${pngBase64}` })
+      expect(open.mock.calls.map((call) => call[4])).toEqual(['b-session'])
+      expect(open.mock.calls[0][5].unitContent).toBe('[graphics]')
+      expect(readdir.mock.calls.filter(([dir]) => dir === root)).toHaveLength(1)
+
+      const sessionRequest = { unitFile, projectRoot, size: { width: 1, height: 1 } }
+      const openSession = (payload: object) => invoke(channels, 'dlc:sessionOpen', payload)
+      await fs.writeFile(unitFile, '[graphics]\nimage: tank.png')
+      expect(await openSession(sessionRequest)).toMatchObject({ ok: true })
+      expect(open.mock.lastCall?.[5].unitContent).toBe('[graphics]\nimage: tank.png')
+      expect(await openSession({ ...sessionRequest, unitContent: '' })).toMatchObject({ ok: true })
+      expect(open.mock.lastCall?.[5].unitContent).toBe('')
+
+      await fs.truncate(unitFile, ENGINE_DLC_LIMITS.maxUnitContentBytes + 1)
+      expect(await openSession(sessionRequest)).toMatchObject({ ok: false, reason: expect.stringContaining('过大') })
+      expect(await render()).toMatchObject({ ok: false, reason: expect.stringContaining('过大') })
+      expect(open).toHaveBeenCalledTimes(3)
+
+      await fs.writeFile(unitFile, '[graphics]')
+      await fs.writeFile(sessionHost, '// changed session host')
+      const fallback = await render()
+      expect(fallback.ok).toBe(true)
+      expect(decodePngText(fallback.dataUrl ?? '')).toBe('[graphics]')
+      expect(open).toHaveBeenCalledTimes(3)
+    } finally {
+      readdir.mockRestore()
+      open.mockRestore()
+    }
   }, 20_000)
 
   it('dlc:list 对不存在的目录返回空表与目录路径（界面据此显示「放到这里」）', async () => {
