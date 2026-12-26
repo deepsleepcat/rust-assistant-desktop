@@ -8,7 +8,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
-import { assertNoLinkEscape, isPathInside } from './paths'
+import { assertNoLinkEscape, assertValidName, isPathInside } from './paths'
 import { searchProjectFiles } from './projectSearch'
 import { exists, requireInsideRoot, requireRealInsideRoot } from './projectTrust'
 import { AUDIO_MIME, IMAGE_MIME, readMediaAsDataUrl } from './mediaPolicy'
@@ -40,15 +40,6 @@ function assertAnchorPath(rootPath: string, filePath: string): void {
   const actual = path.resolve(filePath)
   const same = process.platform === 'win32' ? actual.toLowerCase() === expected.toLowerCase() : actual === expected
   if (!same) throw new Error('锚点写入只允许 .ohmytx/cloud.json')
-}
-
-/** Windows 非法文件名：保留设备名（CON/NUL/AUX/COM1…）+ 非法字符 + 尾点/尾空格 */
-function assertValidName(name: string, what: string): void {
-  if (typeof name !== 'string' || !name.trim() || name === '.' || name === '..') throw new Error(`无效的${what}名`)
-  // eslint-disable-next-line no-control-regex -- 控制字符在文件名里不可见且易被滥用，必须拒绝
-  if (/[<>:"/\\|?*\x00-\x1f]/.test(name)) throw new Error(`${what}名包含非法字符（< > : " / \\ | ? *）`)
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) throw new Error(`「${name}」是系统保留名，无法使用`)
-  if (/[. ]$/.test(name)) throw new Error(`${what}名不能以点或空格结尾`)
 }
 
 /**

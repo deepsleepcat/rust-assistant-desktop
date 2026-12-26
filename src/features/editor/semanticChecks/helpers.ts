@@ -4,96 +4,19 @@
  *   runSemanticChecks 解析一次，经 ctx.parsed 注入，检查器用 getIni() 取；
  * - 每节直接携带键值行列表（keyValuesInSection 变 O(1)，避免节数 × 行数的
  *   全量 filter）；
- * - 键值解析（剥离行内注释、中文显示层回译）；
+ * - 键值解析（游戏配置语法、中文显示层回译）；
  * - 数字解析与正数判定。
  *
  * 行号约定：对外一律 1 基（与 AI 质检清单一致）；内部索引 0 基。
  */
 import type { SemanticCheckContext, SemanticIssue } from './types'
-import { splitTopLevelConfigValue } from '../../../services/configSyntax'
+import { parseConfigIni, splitTopLevelConfigValue, type ConfigEntry, type ConfigIni, type ConfigSection } from '../../../services/configSyntax'
 import { getSectionZhToEnDict } from '../../../services/codeData'
 
-/** 已解析的节：name 为节名（原始大小写），startLine/endLine 为 1 基行号（endLine 不含）；
- * kvs 为节内键值行（单趟构建，O(1) 取用） */
-export interface ParsedSection {
-  name: string
-  /** 节名（小写，匹配用） */
-  lower: string
-  startLine: number
-  endLine: number
-  /** 本节内的键值行（按行号升序） */
-  kvs: ParsedKeyValue[]
-}
-
-/** 键值行：key 为原文键名，value 为剥离行内注释后的值（含中文原样） */
-export interface ParsedKeyValue {
-  key: string
-  value: string
-  /** 1 基行号 */
-  line: number
-}
-
-/** 单趟解析结果（runSemanticChecks 注入 ctx.parsed 供全部检查器共享） */
-export interface ParsedIni {
-  lines: string[]
-  sections: ParsedSection[]
-  /** 全部键值行（节内 + 节外，按行号升序） */
-  keyValues: ParsedKeyValue[]
-}
-
-const SECTION_RE = /^\s*\[(.+?)\]\s*(?:#.*)?$/
-
-/** 键值行解析：key: value 或 key = value（引擎两种写法都认；取先出现的分隔符）。
- * 值后允许行内注释；# 颜色值不剥离。键不允许含 :（否则 ROOT:units/x.png 这类
- * 值里的冒号会把键截断）。 */
-const KV_RE = /^([^:#：][^:：]*?)\s*(?::|：|=)\s*(.*)$/
-
-/** 保留值中的 #：游戏只把整行首个非空字符为 # 的行当注释。 */
-export function stripInlineComment(value: string): string {
-  return value.trim()
-}
-
-/** 单趟解析全文：行数组（保留原文）、节索引（含节内键值行）、全部键值行 */
-export function parseIni(content: string): ParsedIni {
-  const lines = content.split(/\r?\n/)
-  const sections: ParsedSection[] = []
-  const keyValues: ParsedKeyValue[] = []
-  let current: ParsedSection | null = null
-  // 引擎多行字符串（""" 语法，ae.java:879-901）：串内行是值的一部分，不参与
-  // 节/键值解析（否则描述文本里的「key: value」会被语义检查器误报）
-  let inString = false
-  for (let i = 0; i < lines.length; i++) {
-    const text = lines[i]
-    const trimmed = text.trim()
-    if (inString) {
-      // 引擎按三引号出现次数的奇偶翻转状态；一行出现两次时仍在串内。
-      if (((trimmed.match(/"""/g) ?? []).length % 2) === 1) inString = false
-      continue
-    }
-    // 非注释行出现 """ 即进入多行字符串（引擎：注释行整行跳过，不触发）。
-    // 同一行开闭（key: """text"""）不算进入多行串——第二个 """ 即闭合符
-    if (!trimmed.startsWith('#') && trimmed.includes('"""')) {
-      if (((trimmed.match(/"""/g) ?? []).length % 2) === 1) inString = true
-      continue
-    }
-    const sec = SECTION_RE.exec(text)
-    if (sec) {
-      if (current) current.endLine = i + 1 // 前一节结束（不含本行）
-      const name = sec[1].trim()
-      current = { name, lower: name.toLowerCase(), startLine: i + 1, endLine: lines.length + 1, kvs: [] }
-      sections.push(current)
-      continue
-    }
-    const kv = KV_RE.exec(text)
-    if (kv) {
-      const entry: ParsedKeyValue = { key: kv[1].trim(), value: stripInlineComment(kv[2]), line: i + 1 }
-      keyValues.push(entry)
-      if (current) current.kvs.push(entry)
-    }
-    if (current) current.endLine = i + 2 // 已确认仍在本节内
-  }
-  return { lines, sections, keyValues }
-}
+export type ParsedSection = ConfigSection
+export type ParsedKeyValue = ConfigEntry
+export type ParsedIni = ConfigIni
+export const parseIni = parseConfigIni
 
 /** 取共享解析结果（检查器统一入口）：框架已注入 ctx.parsed 时直接用，否则兜底自解析 */
 export function getIni(ctx: SemanticCheckContext | undefined, content: string): ParsedIni {

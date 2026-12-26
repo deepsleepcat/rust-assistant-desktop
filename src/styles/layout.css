@@ -147,6 +147,21 @@
 .editor-head-row .grow { flex: 1; }
 /* 顶行（28px）内的小按钮：压缩 .btn 默认 32px 高度避免溢出 */
 .editor-head-row.top .btn { height: 24px; padding: 0 10px; font-size: 12px; }
+.editor-conflict {
+  flex-wrap: wrap;
+  min-height: var(--ctrl-h);
+  padding-block: var(--sp-1);
+  background: var(--warning-bg);
+}
+.editor-conflict-message {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+}
+.editor-conflict .btn { height: var(--ctrl-h-sm); font-size: 12px; white-space: nowrap; }
 
 /* ── 鼠标指针可辨识度引导（新版本首次进入代码区，一次性横幅） ────────── */
 .editor-pointer-hint {
@@ -195,14 +210,6 @@
 .toolbar-overflow-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-primary); font: 12.5px var(--font-ui); text-align: left; cursor: pointer; }
 .toolbar-overflow-menu button:hover { background: var(--surface-hover); }
 .toolbar-overflow-menu .toolbar-overflow-label { font-size: 12px; color: var(--text-muted); padding: 4px 10px 2px; }
-
-/* ── 窄屏收缩（body.ra-compact 由布局组件设置） ──────────
-   标题栏：项目名隐藏、搜索框收窄、快捷键 hint 隐藏；
-   状态栏：隐藏低价值项（语言 pill、版本号）。 */
-body.ra-compact .titlebar-search { width: min(220px, 40vw); }
-body.ra-compact .titlebar-project { display: none; }
-body.ra-compact .titlebar-search .hint { display: none; }
-body.ra-compact .statusbar .sb-item:last-child { display: none; }
 
 /* ── M29 编辑器大纲面板：高度由外层（SplitHandle/outlineHeight，内联 px）控制，
    覆盖 m3-finish.css 的 max-height: 180px（max-height 会压制内联 height，必须归零） ── */

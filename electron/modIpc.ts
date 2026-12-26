@@ -7,7 +7,8 @@ import path from 'node:path'
 import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
 import type { ModPackProgress } from '../src/types/modPack'
-import { isPathInside, normalizePath } from './paths'
+import { assertNoLinkEscape, assertValidName, isPathInside, normalizePath } from './paths'
+import type { CreateModParams } from './modIni'
 import { buildLogicIdentifierMap } from '../src/services/translationRepair'
 import {
   applyOptimization, checkMod, copyUnit, createMod, createUnit, createUnitFromTemplate, makeTrustedProjectRoot, processRepairSelections,
@@ -46,18 +47,44 @@ export function registerModIpc(ctx: IpcContext, ipc: RegisterHandler): void {
   // M7：模板列表合并用户模板目录（userData/templates），并支持把单位文件保存为模板
   const userTemplatesDir = path.join(ctx.app.getPath('userData'), 'templates')
 
-  ipc('mod:create', async (_event, rootPath: string, params: unknown) => {
-    requireInsideRoot(ctx, rootPath, rootPath)
-    const p = (params ?? {}) as { musicFiles?: unknown }
-    // L11：背景音乐源文件必须来自「选择音乐」对话框（会话内登记），拒绝渲染层传入任意路径
-    if (Array.isArray(p.musicFiles)) {
-      for (const f of p.musicFiles) {
-        if (typeof f !== 'string' || !ctx.musicSources.has(normalizePath(f))) {
-          throw new Error('包含未经选择的音频文件，已拒绝转换（请重新通过「选择音乐」添加）')
-        }
-      }
+  const validateMusic = (files: unknown) => {
+    if (files === undefined) return
+    if (!Array.isArray(files) || files.some((f) => typeof f !== 'string' || !ctx.musicSources.has(normalizePath(f)))) {
+      throw new Error('包含未经选择的音频文件，已拒绝转换（请重新通过「选择音乐」添加）')
     }
-    return createMod(rootPath, params as import('./modTools').CreateModParams)
+  }
+
+  ipc('mod:create', async (_event, rootPath: string, params: CreateModParams) => {
+    requireInsideRoot(ctx, rootPath, rootPath)
+    validateMusic(params?.musicFiles)
+    return createMod(rootPath, params)
+  })
+
+  ipc('mod:createProject', async (_event, params: CreateModParams) => {
+    if (typeof params?.title !== 'string' || !params.title.trim()) throw new Error('请输入模组标题')
+    const name = params.name ?? params.title.trim()
+    assertValidName(name, '模组文件夹')
+    validateMusic(params.musicFiles)
+    const picked = await ctx.dialog.showOpenDialog({ title: '选择新模组的保存位置', properties: ['openDirectory', 'createDirectory'] })
+    if (picked.canceled || !picked.filePaths[0]) return null
+    const parent = await fs.realpath(picked.filePaths[0])
+    const rootPath = path.join(parent, name)
+    try {
+      await fs.mkdir(rootPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`「${name}」已存在，请换个文件夹名或保存位置`, { cause: error })
+      throw error
+    }
+    try {
+      await assertNoLinkEscape(parent, rootPath)
+      const { files, musicFailed } = await createMod(rootPath, params)
+      if (!files.includes('mod-info.txt')) throw new Error('模组自述文件已存在，未覆盖原文件')
+      registerRoot(ctx, rootPath)
+      return { rootPath, name, musicFailed }
+    } catch (error) {
+      await fs.rmdir(rootPath).catch(() => undefined)
+      throw error
+    }
   })
 
   ipc('mod:createUnit', async (_event, rootPath: string, params: unknown) => {

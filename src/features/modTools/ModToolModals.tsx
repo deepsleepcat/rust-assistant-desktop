@@ -31,9 +31,12 @@ function ModDialogContent() {
   const kind = useWorkspaceStore((s) => s.modDialog)
   const setModDialog = useWorkspaceStore((s) => s.setModDialog)
   const createModProject = useWorkspaceStore((s) => s.createModProject)
+  const startModCreate = useWorkspaceStore((s) => s.startModCreate)
+  const rootPath = useWorkspaceStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.rootPath)
   const createUnitFile = useWorkspaceStore((s) => s.createUnitFile)
   const startModImport = useWorkspaceStore((s) => s.startModImport)
   const checkResult = useWorkspaceStore((s) => s.modCheckResult)
+  const preflight = useWorkspaceStore((s) => s.modPreflight)
   const reportOpen = useWorkspaceStore((s) => s.modReportOpen)
 
   // M13：质量报告弹窗（独立于 modDialog——报告生成是异步的，先显示加载态）
@@ -42,11 +45,19 @@ function ModDialogContent() {
   }
 
   if (!kind) return null
-  if (kind === 'check') {
-    const errCount = checkResult?.issues.filter((i) => i.level === 'error').length ?? 0
-    const warnCount = checkResult?.issues.filter((i) => i.level === 'warning').length ?? 0
-    const infoCount = checkResult?.issues.filter((i) => i.level === 'info').length ?? 0
-    return <CheckModal errCount={errCount} warnCount={warnCount} infoCount={infoCount} checkResult={checkResult} onClose={() => setModDialog(null)} />
+  if (kind === 'check' && checkResult) {
+    return <CheckModal title="单位检查结果" scanned={`已扫描 ${checkResult.fileCount} 个 INI 文件，识别 ${checkResult.unitCount} 个单位`} issues={checkResult.issues} onClose={() => setModDialog(null)} />
+  }
+
+  if (kind === 'preflight' && preflight) {
+    return <CheckModal
+      title="运行前检查"
+      issues={preflight.status === 'done' ? preflight.result.issues.map((issue) => ({ ...issue, level: issue.severity })) : []}
+      pending={preflight.status === 'checking'}
+      failure={preflight.status === 'failed' ? preflight.message : undefined}
+      onRetry={() => void useWorkspaceStore.getState().checkModPreflight()}
+      onClose={() => setModDialog(null)}
+    />
   }
 
   if (kind === 'optimize') {
@@ -73,5 +84,11 @@ function ModDialogContent() {
     return <ImportModModal onClose={() => setModDialog(null)} onSelect={startModImport} />
   }
 
-  return <CreateModModal onClose={() => setModDialog(null)} onSubmit={createModProject} />
+  if (kind === 'newMod') {
+    return <CreateModModal key="newMod" rootPath={null} onClose={() => setModDialog(null)} onSubmit={startModCreate} />
+  }
+  if (kind === 'createMod' && rootPath) {
+    return <CreateModModal key={rootPath} rootPath={rootPath} onClose={() => setModDialog(null)} onSubmit={createModProject} />
+  }
+  return null
 }

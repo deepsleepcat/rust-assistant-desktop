@@ -19,7 +19,7 @@ export const FONT_OPTIONS = [
 // 同时作为设置控件、清洗白名单与编辑器 CSS 变量映射的唯一来源。
 export const EDITOR_COLOR_OPTIONS = [
   { key: 'text', label: '正文', cssVariable: '--cm-text', themeVariable: '--text-primary' },
-  { key: 'label', label: '中文标签', cssVariable: '--cm-label', themeVariable: '--text-primary' },
+  { key: 'label', label: '中文标签', cssVariable: '--cm-label', themeVariable: '--text-secondary' },
   { key: 'comment', label: '注释', cssVariable: '--cm-comment', themeVariable: '--cm-comment' },
   { key: 'section', label: '节名', cssVariable: '--cm-section', themeVariable: '--cm-section' },
   { key: 'key', label: '普通键', cssVariable: '--cm-key', themeVariable: '--cm-key' },
@@ -82,8 +82,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   semanticCheckers: defaultSemanticCheckerConfig(),
   /** M11：当前项目目标游戏版本（空 = 跟随最新） */
   targetGameVersion: '',
-  /** M12：上次运行前检查结果（at=0 表示从未检查过） */
-  gameLastCheck: { at: 0, ok: true, message: '' },
   /** M18：知识包数据源（默认未配置——官方数据仓库就绪后在此填写；可加镜像） */
   knowledgeSourceUrl: '',
   knowledgeSources: [],
@@ -154,7 +152,6 @@ export function sanitizeSettings(input: unknown): AppSettings {
     gameVoiceAdvisorEnabled: typeof raw.gameVoiceAdvisorEnabled === 'boolean' ? raw.gameVoiceAdvisorEnabled : DEFAULT_SETTINGS.gameVoiceAdvisorEnabled,
     semanticCheckers: sanitizeCheckerConfig(raw.semanticCheckers),
     targetGameVersion: typeof raw.targetGameVersion === 'string' ? raw.targetGameVersion.trim() : DEFAULT_SETTINGS.targetGameVersion,
-    gameLastCheck: sanitizeLastCheck(raw.gameLastCheck),
     knowledgeSourceUrl:
       typeof raw.knowledgeSourceUrl === 'string' && /^https?:\/\//i.test(raw.knowledgeSourceUrl.trim())
         ? raw.knowledgeSourceUrl.trim().slice(0, 500)
@@ -232,16 +229,4 @@ function migrateModel(model: string): string {
   if (model === 'deepseek-chat') return 'deepseek-v4-flash'
   if (model === 'deepseek-reasoner') return 'deepseek-v4-pro'
   return model
-}
-
-/** 上次运行前检查结果清洗（M12）：损坏/缺字段回退默认；at 上限未来 1 天（防脏时间戳渲染 Invalid Date） */
-function sanitizeLastCheck(input: unknown): AppSettings['gameLastCheck'] {
-  const raw = (input && typeof input === 'object' ? input : {}) as Partial<AppSettings['gameLastCheck']>
-  const now = Date.now()
-  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) ? Math.min(Math.max(raw.at, 0), now + 24 * 3600 * 1000) : 0
-  return {
-    at,
-    ok: typeof raw.ok === 'boolean' ? raw.ok : true,
-    message: typeof raw.message === 'string' ? raw.message.slice(0, 2000) : '',
-  }
 }

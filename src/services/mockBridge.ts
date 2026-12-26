@@ -450,6 +450,7 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
     },
     mod: {
       create: async () => ({ files: ['mod-info.txt', 'units/'] }),
+      createProject: async () => { throw new Error('请在桌面应用中选择保存位置并创建模组') },
       chooseMusic: async () => [],
       import: async (_kind) => null,
       discardImport: async () => ({ ok: true }),

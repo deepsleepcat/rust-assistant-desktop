@@ -673,14 +673,13 @@ describe('M8 第二轮审查修复回归', () => {
     }
   })
 
-  it('scanResources 单位名剥离行内注释（与 scanUnits 一致）', async () => {
+  it('扫描的单位名保留值中的井号', async () => {
     const root = makeTempProject()
     try {
       mkdirSync(path.join(root, 'units', 'tank'), { recursive: true })
-      writeFileSync(path.join(root, 'units', 'tank', 'tank.ini'), '[core]\nname: 坦克        # 单位名，全模组唯一\nmaxHp: 100\n', 'utf8')
+      writeFileSync(path.join(root, 'units', 'tank', 'tank.ini'), '[core]\n# 单位名，全模组唯一\nname = 坦克#1\nmaxHp: 100\n', 'utf8')
       const { unitNames } = await scanResources(root)
-      expect(unitNames).toContain('坦克')
-      expect(unitNames.every((n) => !n.includes('#'))).toBe(true)
+      expect(unitNames).toEqual(['坦克#1'])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -47,15 +47,13 @@ function RepoCard({ repo, endpoint, onOpen }: { repo: CloudBagRepo; endpoint: st
       <div className="post-card-foot">
         <span>配额 {formatBytes(repo.quota?.usedBytes ?? 0)} / {formatBytes(repo.quota?.limitBytes ?? 0)}</span>
         <span className="grow" />
-        {repo.visibility === 'link'
-          // aria-disabled 而非 disabled：disabled 不可聚焦，键盘/读屏/触屏用户都取不到原因
-          ? <button className="btn-sm" aria-disabled="true" title="未支持：链接可见仓库需要一次性分享 token（请在云仓库网页创建分享）">复制链接</button>
-          : <button className="btn-sm" onClick={(event) => { event.stopPropagation(); void navigator.clipboard?.writeText(repoDeepLink(endpoint, repo.slug)).catch(() => undefined) }} title={repoDeepLink(endpoint, repo.slug)}>
-              复制链接
-            </button>}
+        {repo.visibility !== 'link' && (
+          <button className="btn-sm" onClick={(event) => { event.stopPropagation(); void navigator.clipboard?.writeText(repoDeepLink(endpoint, repo.slug)).catch(() => undefined) }} title={repoDeepLink(endpoint, repo.slug)}>
+            复制链接
+          </button>
+        )}
         <button className="btn-sm" onClick={onOpen}>打开仓库</button>
       </div>
-      {repo.visibility === 'link' && <div className="local-note">链接可见仓库需要一次性分享 token 才能被他人读取；桌面 V1 未支持创建分享，请在云仓库网页创建。</div>}
     </article>
   )
 }

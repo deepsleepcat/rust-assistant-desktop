@@ -124,7 +124,7 @@ describe('IPC 通道完整性', () => {
     expect(() => registerIpc(ctx, strictIpc)).not.toThrow()
   })
 
-  it('十四个域注册函数覆盖全部通道（当前 116 个），无遗漏无重复', () => {
+  it('十四个域注册函数覆盖全部预期通道，无遗漏无重复', () => {
     const { channels, ipc } = createFakeIpc()
     registerStoreIpc(ctx, ipc)
     registerCommunityIpc(ctx, ipc)
@@ -157,7 +157,7 @@ describe('IPC 通道完整性', () => {
       'fs:readDir', 'project:searchFiles', 'fs:readFile', 'fs:readFileBytes', 'fs:stat', 'fs:writeFile', 'fs:writeAnchor', 'fs:createFile', 'fs:createFolder', 'fs:rename', 'fs:delete',
       'image:readAsDataUrl', 'media:readAsDataUrl',
       // mod + template
-      'mod:create', 'mod:createUnit', 'mod:listTemplates', 'mod:saveFileAsTemplate', 'mod:createUnitFromTemplate',
+      'mod:create', 'mod:createProject', 'mod:createUnit', 'mod:listTemplates', 'mod:saveFileAsTemplate', 'mod:createUnitFromTemplate',
       'mod:pack', 'mod:packAndDeploy', 'mod:check', 'mod:readModInfo', 'mod:writeModInfo', 'mod:scanResources', 'mod:scanUnits', 'mod:copyUnit',
       'mod:optimizeScan', 'mod:optimizeApply', 'mod:globalOp', 'mod:chooseMusic', 'mod:import', 'mod:discardImport',
       'mod:translationRepairScan', 'mod:translationRepairApply',
@@ -176,7 +176,6 @@ describe('IPC 通道完整性', () => {
       'dlc:sessionOpen', 'dlc:sessionUpdate', 'dlc:sessionClose',
     ]
     expect([...channels.keys()].sort()).toEqual([...expected].sort())
-    expect(channels.size).toBe(116)
     const combined = createFakeIpc()
     registerIpc(ctx, combined.ipc)
     expect([...combined.channels.keys()].sort()).toEqual([...expected].sort())

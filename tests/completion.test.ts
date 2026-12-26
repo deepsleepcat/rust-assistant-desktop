@@ -17,9 +17,12 @@ import {
 import type { CompletionDataSource } from '../src/features/editor/completion'
 import { parseValueList } from '../src/services/codeData'
 
-const bridgeHooks = vi.hoisted(() => ({ scanResources: vi.fn() }))
+const bridgeHooks = vi.hoisted(() => ({ scanResources: vi.fn(), readImageAsDataUrl: vi.fn() }))
 vi.mock('../src/services/bridge', () => ({
-  getBridge: () => ({ mod: { scanResources: bridgeHooks.scanResources } }),
+  getBridge: () => ({
+    mod: { scanResources: bridgeHooks.scanResources },
+    project: { readImageAsDataUrl: bridgeHooks.readImageAsDataUrl },
+  }),
 }))
 vi.mock('../src/stores/workspace', () => ({
   useWorkspaceStore: {
@@ -133,6 +136,16 @@ describe('补全候选计算（注入假数据源）', () => {
     expect(apps).toContain('units/rifle/rifle.png')
     // 非 png/jpg 文件不出现（music/bgm.ogg 不在假数据里）
     expect(apps).not.toContain('music/bgm.ogg')
+  })
+
+  it('图片候选插入相对路径，预览时按绝对路径读取', async () => {
+    const result = await computeRustCompletions('image: ', 'graphics', '', 'image: ', 0, ['[graphics]', 'image: '], fakeData)
+    const relative = 'units/tank/tank.png'
+    const image = result.find((item) => item.apply === relative)!
+    bridgeHooks.readImageAsDataUrl.mockRejectedValueOnce(new Error('图片不存在'))
+    expect(typeof image.info).toBe('function')
+    if (typeof image.info === 'function') expect(await image.info(image)).toBeNull()
+    expect(bridgeHooks.readImageAsDataUrl).toHaveBeenCalledWith('/proj', `/proj/${relative}`)
   })
 
   it('单位名联想：builtFrom_1_name 返回项目单位名', async () => {

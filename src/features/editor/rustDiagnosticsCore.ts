@@ -1,20 +1,7 @@
 /** Shared, renderer-free Rusted Warfare INI value diagnostics. */
-import { findKeyValueSeparator, splitTopLevelConfigValue } from '../../services/configSyntax'
+import { parseConfigIni, splitTopLevelConfigValue, UNCLOSED_MULTILINE_MESSAGE } from '../../services/configSyntax'
 
 type ValueTypeInfo = { name: string; type: string; rule?: string; list?: string; describe?: string }
-
-function classifyLine(line: string): { kind: 'comment' | 'section' | 'keyvalue' | 'plain'; key?: string; value?: string } {
-  const trimmed = line.trim()
-  if (trimmed.startsWith('#')) return { kind: 'comment' }
-  if (/^\[[^\]]+\]\s*(?:#.*)?$/.test(trimmed)) return { kind: 'section' }
-  const sep = findKeyValueSeparator(line)
-  if (sep >= 0) {
-    const key = line.slice(0, sep).trim()
-    const value = line.slice(sep + 1).trim()
-    if (key.length > 0) return { kind: 'keyvalue', key, value }
-  }
-  return { kind: 'plain' }
-}
 
 /** 规则描述「整行/键」而非「值」的类型：值校验时跳过，避免误报 */
 const LINE_LEVEL_TYPES = new Set(['key', 'section', 'value', 'notes', 'define', 'prefixKey', 'code'])
@@ -298,56 +285,18 @@ export function lintIniText(
   },
 ): Array<{ from: number; to: number; message: string; severity: 'error' | 'warning' }> {
   const diagnostics: Array<{ from: number; to: number; message: string; severity: 'error' | 'warning' }> = []
-  const lines = content.split('\n')
-  let lineStart = 0
-  // 单趟遍历维护「当前节」：每行向上重扫是 O(n²)，万行级文件会明显卡顿
-  let section = ''
-  // 引擎多行字符串（""" 语法，ae.java:879-901）状态：串内行是值的一部分，
-  // 不参与节/键值解析（否则描述文本里的「key: value」会被误报）
-  let inString = false
-  const sectionRe = /^\s*\[(.+?)\]\s*(?:#.*)?$/
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const trimmedLine = line.trim()
-    if (inString) {
-      // 串内：任何行（含 # 注释行——引擎串内照样扫描闭合符）出现 """ 即闭合
-      if (((trimmedLine.match(/"""/g) ?? []).length % 2) === 1) inString = false
-      lineStart += line.length + 1
-      continue
+  const ini = parseConfigIni(content)
+  for (const entry of ini.keyValues) {
+    if (entry.section === undefined) {
+      diagnostics.push({ from: entry.from, to: entry.to, message: '此键值行不在任何 [节] 内，游戏会忽略它', severity: 'warning' })
     }
-    // 非注释行出现 """ 即进入多行字符串（引擎：注释行整行跳过，不触发）。
-    // 同一行开闭（key: """text"""）不算进入多行串——第二个 """ 即闭合符
-    const tripleQuoteCount = (trimmedLine.match(/"""/g) ?? []).length
-    if (!trimmedLine.startsWith('#') && tripleQuoteCount > 0) {
-      if (tripleQuoteCount % 2 === 1) inString = true
-      lineStart += line.length + 1
-      continue
-    }
-    const classified = classifyLine(line)
-    const sectionMatch = sectionRe.exec(line)
-    if (sectionMatch) section = sectionMatch[1]
-    const currentSection = section
-
-    if (classified.kind === 'keyvalue' && classified.key && classified.value !== undefined) {
-      // 节外代码：不在任何节内的键值行 → 警告
-      if (!currentSection) {
-        diagnostics.push({
-          from: lineStart,
-          to: lineStart + line.length,
-          message: '此键值行不在任何 [节] 内，游戏会忽略它',
-          severity: 'warning',
-        })
-      }
-      // 值合法性
-      const err = validateValue(classified.key, classified.value, data)
-      if (err) {
-        // 定位值起始，与 classifyLine 的 ASCII/中文冒号和等号判定一致。
-        const sep = findKeyValueSeparator(line)
-        const from = lineStart + sep + 1
-        diagnostics.push({ from, to: lineStart + line.length, message: err, severity: 'error' })
-      }
-    }
-    lineStart += line.length + 1
+    if (entry.multiline) continue
+    const err = validateValue(entry.key, entry.value, data)
+    if (err) diagnostics.push({ from: entry.valueFrom, to: entry.to, message: err, severity: 'error' })
+  }
+  if (ini.unclosedMultiline) {
+    const { from, to } = ini.unclosedMultiline
+    diagnostics.push({ from, to, message: UNCLOSED_MULTILINE_MESSAGE, severity: 'error' })
   }
   return diagnostics
 }

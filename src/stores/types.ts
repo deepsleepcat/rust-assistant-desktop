@@ -3,9 +3,11 @@
  */
 import type { AppSettings, Conversation, EditorTab, ProjectInfo, TreeNode } from '../types/domain'
 import type { DiffLine } from '../types/diff'
-import type { ModImportKind } from '../types/bridge'
+import type { GamePreflightResult, ModCheckIssue, ModCreateInput, ModImportKind } from '../types/bridge'
 import type { AiLspApprovalServer } from '../types/ai'
 import type { CommunityUser } from '../services/communityApi'
+
+export type GameModImportSource = { gamePath: string } & ({ fileName: string } | { unitCount: number })
 
 export type CommunityAuthStatus = 'checking' | 'signed_out' | 'signed_in' | 'loading' | 'error' | 'offline'
 
@@ -125,11 +127,12 @@ export interface WorkspaceStoreState {
   /** 「定位到文件行」请求（质检清单跳转用）：{ path, line, seq }，seq 递增保证重复跳转同位置也生效 */
   editorJump: { path: string; line: number; seq: number } | null
   /** M5：模组工具弹窗（null 表示关闭） */
-  modDialog: 'createMod' | 'createUnit' | 'check' | 'optimize' | 'pack' | 'globalOp' | 'report' | 'import' | 'translationRepair' | null
+  modDialog: 'newMod' | 'createMod' | 'createUnit' | 'check' | 'preflight' | 'optimize' | 'pack' | 'globalOp' | 'report' | 'import' | 'translationRepair' | null
   /** 全局打包任务，不随切换项目/关闭选项窗口清空。 */
   modPackTask: import('../types/modPack').ModPackTask | null
   /** M5：单位检查结果 */
-  modCheckResult: { issues: Array<{ file: string; level: 'error' | 'warning' | 'info'; message: string }>; unitCount: number; fileCount: number } | null
+  modCheckResult: { issues: ModCheckIssue[]; unitCount: number; fileCount: number } | null
+  modPreflight: { status: 'checking' } | { status: 'done'; result: GamePreflightResult } | { status: 'failed'; message: string } | null
   /** M13：模组质量报告（生成中为 null；reportOpen 控制弹窗） */
   modReport: import('../features/modTools/modReport').ModReport | null
   modReportOpen: boolean
@@ -161,6 +164,7 @@ export interface WorkspaceStoreActions {
   importModProject(): Promise<void>
   /** 按用户选择的来源执行导入。 */
   startModImport(kind: ModImportKind): Promise<void>
+  startGameModImport(source: GameModImportSource): Promise<void>
   /** M8：把已存在的目录注册为新项目（游戏示例/游戏模组导入用）：
    * 确认未保存编辑 → 切到新项目 → 刷新树 → 通知；用户取消返回 false */
   addImportedProject(rootPath: string, name: string, message: string): Promise<boolean>
@@ -223,9 +227,9 @@ export interface WorkspaceStoreActions {
   /** Refresh the community session from the saved token. */
   refreshCommunityAuth(): Promise<void>
   /** Sign in with username/password; the session token stays in main-process safeStorage. */
-  loginCommunity(username: string, password: string): Promise<void>
+  loginCommunity(username: string, password: string): Promise<boolean>
   /** 邮箱验证码注册：成功即登录（令牌进主进程 safeStorage）。 */
-  registerCommunity(input: { username: string; password: string; email?: string; verificationCode?: string }): Promise<void>
+  registerCommunity(input: { username: string; password: string; email?: string; verificationCode?: string }): Promise<boolean>
   /** 请求注册邮箱验证码（服务端限频 3 次/10 分钟/IP+邮箱）。 */
   requestCommunityEmailVerification(email: string): Promise<void>
   /** Clear the local community session and revoke it when possible. */
@@ -266,8 +270,9 @@ export interface WorkspaceStoreActions {
   respondApproval(approved: boolean): Promise<void>
   respondLspApproval(approved: boolean): Promise<void>
   /** M5：模组工具 */
-  setModDialog(kind: 'createMod' | 'createUnit' | 'check' | 'optimize' | 'pack' | 'globalOp' | 'import' | 'translationRepair' | null): void
-  createModProject(params: { title: string; description?: string; author?: string; version?: string; musicFiles?: string[]; musicExclusive?: boolean; updateUrl?: string }): Promise<void>
+  setModDialog(kind: WorkspaceStoreState['modDialog']): void
+  startModCreate(params: ModCreateInput): Promise<boolean>
+  createModProject(params: ModCreateInput): Promise<void>
   /** M7：编辑模组自述文件（mod-info.txt 读写，包含 thumbnail/music/maps） */
   saveModInfo(data: { title: string; description?: string; author?: string; version?: string; thumbnail?: string; minVersion?: string; musicFiles: string[]; musicExclusive: boolean; mapsFiles: string[]; mapsExtra: boolean; musicSourceFolder?: string; mapsSourceFolder?: string; updateUrl?: string }): Promise<void>
   /** M7：把当前打开的文件保存为模板 */
@@ -277,6 +282,8 @@ export interface WorkspaceStoreActions {
   /** deployToGame=true（M35 F3）：打包后部署到游戏 mods/units 并自动启动游戏 */
   packModWithOptions(options: { removeEmptyFiles?: boolean; removeEmptyFolders?: boolean; removeEmptyLines?: boolean; removeComments?: boolean; formatCode?: boolean }, deployToGame?: boolean): Promise<void>
   checkModProject(): Promise<void>
+  checkModPreflight(): Promise<void>
+  showGamePreflight(projectId: string, result: GamePreflightResult): void
   /** M13：生成模组质量报告 */
   generateModReport(): Promise<void>
   /** M13：导出质量报告（text/json；系统保存对话框） */

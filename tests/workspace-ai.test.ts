@@ -74,9 +74,12 @@ describe('AI 消息流（sendAiMessage）', () => {
 
   it('全链路：流式回复 → 工具调用 → 审批 → 写后质检 → 自纠反馈 → 完成', async () => {
     let approvedPayload: { id: string; approved: boolean } | null = null
+    let releaseApproval!: () => void
+    const approvalResolved = new Promise<void>((resolve) => { releaseApproval = resolve })
     const feedbackLint = vi.fn(async (_msg: string) => true)
     bridge.ai.approve = async (r) => {
       approvedPayload = r
+      releaseApproval()
       return true
     }
     bridge.ai.feedbackLint = feedbackLint
@@ -86,7 +89,8 @@ describe('AI 消息流（sendAiMessage）', () => {
       emit({ type: 'tool_start', name: 'writeFile', args: { path: 'units/new.ini', content: '[core]\nname="新单位"\n' } })
       await sleep(5)
       emit({ type: 'approval_request', id: 'appr-1', tool: 'writeFile', path: 'units/new.ini', contentPreview: '[core]', contentLength: 22, diff: null, diffSummary: null, oldExists: false, newFile: true })
-      await sleep(5)
+      // 主进程会在审批响应前暂停工具链；保持弹窗打开，避免 done 事件抢先清除状态。
+      await approvalResolved
       emit({ type: 'tool_end', name: 'writeFile', ok: true, summary: '已新增 units/new.ini', path: 'units/new.ini', snapshotId: 'snap-1', snapshotSkipped: false })
       await sleep(5)
       emit({ type: 'done', fullText: '写好了' })

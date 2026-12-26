@@ -9,7 +9,7 @@
  * 生效，ag.java:3760 目录扫描只认 endsWith(".ini")），不要求 [core]/name。
  */
 import type { SemanticChecker, SemanticIssue } from './types'
-import { issue, keyValuesInSection, getIni, sectionEnName, toEnKey } from './helpers'
+import { issue, keyValuesInSection, getIni, sectionEnName, toEnKey, type ParsedKeyValue } from './helpers'
 
 /** 这些节出现即视为单位文件 */
 const UNIT_SECTIONS = new Set(['core', 'graphics', 'movement', 'attack', 'turret_', 'projectile_'])
@@ -47,8 +47,10 @@ export const checkFile: SemanticChecker = {
       )
       return issues
     }
-    const name = keyValuesInSection(core).find((kv) => toEnKey(kv.key, zhToEn).toLowerCase() === 'name')
+    const entries = sections.filter((section) => sectionEnName(section, zhToEn) === 'core').flatMap(keyValuesInSection)
+    const name = entries.reduce<ParsedKeyValue | undefined>((last, kv) => toEnKey(kv.key, zhToEn).toLowerCase() === 'name' ? kv : last, undefined)
     if (!name) {
+      if (entries.some((kv) => ['copyfrom', '@copyfromsection'].includes(toEnKey(kv.key, zhToEn).toLowerCase()) && kv.value.trim() && kv.value !== 'IGNORE')) return issues
       issues.push(
         issue(
           core.startLine,

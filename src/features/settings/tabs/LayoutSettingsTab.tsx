@@ -1,7 +1,3 @@
-/**
- * 设置 → 布局：左右栏宽度、内部比例、折叠状态、大纲面板、隐藏文件开关。
- * 从 SettingsModal 拆出（M39 巨型函数治理）；自订阅工作区 store。
- */
 import { useWorkspaceStore } from '../../../stores/workspace'
 import { DEFAULT_LAYOUT, DEFAULT_SETTINGS } from '../../../utils/settings'
 
@@ -11,97 +7,7 @@ export function LayoutSettingsTab() {
 
   return (
     <div className="setting-section">
-      <div className="setting-title">布局</div>
-      <div className="setting-row">
-        <span className="label">
-          左侧项目栏宽度
-          <div className="desc">拖动窗口中间的分隔线也可以调整</div>
-        </span>
-        <input
-          type="range"
-          min={180}
-          max={520}
-          value={settings.leftWidth}
-          onChange={(e) => updateSettings({ leftWidth: Number(e.target.value) })}
-        />
-        <span style={{ width: 40, textAlign: 'right', fontSize: 12, color: 'var(--text-2)' }}>{settings.leftWidth}px</span>
-      </div>
-
-      <div className="setting-divider" />
-      <div className="setting-title">折叠状态</div>
-      <div className="desc" style={{ marginBottom: 8 }}>
-        折叠后可点击工作区左上角的「项目」重新展开。
-      </div>
-      <div className="setting-row">
-        <span className="label">项目区整体折叠</span>
-        <button
-          className={`switch${settings.layout.leftCollapsed ? ' on' : ''}`}
-          role="switch"
-          aria-checked={settings.layout.leftCollapsed}
-          onClick={() => {
-            const s = useWorkspaceStore.getState()
-            updateSettings({ layout: { ...s.settings.layout, leftCollapsed: !s.settings.layout.leftCollapsed } })
-          }}
-        >
-          <span className="knob" />
-        </button>
-      </div>
-
-      <div className="setting-divider" />
-      <div className="setting-title">大纲</div>
-      <div className="setting-row">
-        <span className="label">
-          编辑器大纲面板高度
-          <div className="desc">大纲面板在编辑器内的固定高度</div>
-        </span>
-        <input
-          type="range"
-          min={80}
-          max={560}
-          value={settings.layout.outlineHeight}
-          onChange={(e) => {
-            const s = useWorkspaceStore.getState()
-            updateSettings({ layout: { ...s.settings.layout, outlineHeight: Number(e.target.value) } })
-          }}
-        />
-        <span style={{ width: 40, textAlign: 'right', fontSize: 12, color: 'var(--text-2)' }}>{settings.layout.outlineHeight}px</span>
-      </div>
-      <div className="setting-row">
-        <span className="label">
-          大纲默认展开
-          <div className="desc">关闭后大纲默认折叠，可在编辑器内重新展开</div>
-        </span>
-        <button
-          className={`switch${!settings.layout.outlineCollapsed ? ' on' : ''}`}
-          role="switch"
-          aria-checked={!settings.layout.outlineCollapsed}
-          onClick={() => {
-            const s = useWorkspaceStore.getState()
-            updateSettings({ layout: { ...s.settings.layout, outlineCollapsed: !s.settings.layout.outlineCollapsed } })
-          }}
-        >
-          <span className="knob" />
-        </button>
-      </div>
-
-      <div className="setting-divider" />
-      <div className="setting-row">
-        <span className="label">
-          恢复默认布局
-        </span>
-        <button
-          className="btn"
-          onClick={() =>
-            updateSettings({
-              layout: { ...DEFAULT_LAYOUT },
-              leftWidth: DEFAULT_SETTINGS.leftWidth,
-              rightWidth: DEFAULT_SETTINGS.rightWidth,
-            })
-          }
-        >
-          恢复默认
-        </button>
-      </div>
+      <div className="setting-title">项目与文件</div>
       <div className="setting-row">
         <span className="label">
           显示隐藏文件
@@ -110,16 +16,100 @@ export function LayoutSettingsTab() {
         <button
           className={`switch${settings.showHiddenFiles ? ' on' : ''}`}
           role="switch"
+          aria-label="显示隐藏文件"
           aria-checked={settings.showHiddenFiles}
           onClick={() => {
             updateSettings({ showHiddenFiles: !settings.showHiddenFiles })
-            // 重载文件树（隐藏文件过滤在主进程读取时生效，需重新读取目录）
             void useWorkspaceStore.getState().refreshTree()
           }}
         >
           <span className="knob" />
         </button>
       </div>
+      <details className="settings-layout-details">
+        <summary>高级布局</summary>
+        <div className="setting-row">
+          <span className="label">
+            左侧项目栏宽度
+            <div className="desc">也可以在工作区拖动分隔线调整</div>
+          </span>
+          <input
+            type="range"
+            aria-label="左侧项目栏宽度"
+            min={180}
+            max={520}
+            value={settings.leftWidth}
+            onChange={(e) => updateSettings({ leftWidth: Number(e.target.value) })}
+          />
+          <span className="settings-layout-value">{settings.leftWidth}px</span>
+        </div>
+        <div className="setting-row">
+          <span className="label">
+            项目区整体折叠
+            <div className="desc">折叠后可点击工作区的「项目」重新展开</div>
+          </span>
+          <button
+            className={`switch${settings.layout.leftCollapsed ? ' on' : ''}`}
+            role="switch"
+            aria-label="项目区整体折叠"
+            aria-checked={settings.layout.leftCollapsed}
+            onClick={() => {
+              const s = useWorkspaceStore.getState()
+              updateSettings({ layout: { ...s.settings.layout, leftCollapsed: !s.settings.layout.leftCollapsed } })
+            }}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="setting-row">
+          <span className="label">
+            大纲面板高度
+            <div className="desc">也可以在编辑器里拖动大纲上方的分隔线</div>
+          </span>
+          <input
+            type="range"
+            aria-label="大纲面板高度"
+            min={80}
+            max={560}
+            value={settings.layout.outlineHeight}
+            onChange={(e) => {
+              const s = useWorkspaceStore.getState()
+              updateSettings({ layout: { ...s.settings.layout, outlineHeight: Number(e.target.value) } })
+            }}
+          />
+          <span className="settings-layout-value">{settings.layout.outlineHeight}px</span>
+        </div>
+        <div className="setting-row">
+          <span className="label">展开大纲</span>
+          <button
+            className={`switch${!settings.layout.outlineCollapsed ? ' on' : ''}`}
+            role="switch"
+            aria-label="展开大纲"
+            aria-checked={!settings.layout.outlineCollapsed}
+            onClick={() => {
+              const s = useWorkspaceStore.getState()
+              updateSettings({ layout: { ...s.settings.layout, outlineCollapsed: !s.settings.layout.outlineCollapsed } })
+            }}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="setting-row">
+          <span className="label">恢复默认布局</span>
+          <button
+            className="btn"
+            onClick={() =>
+              updateSettings({
+                layout: { ...DEFAULT_LAYOUT },
+                leftWidth: DEFAULT_SETTINGS.leftWidth,
+                rightWidth: DEFAULT_SETTINGS.rightWidth,
+              })
+            }
+          >
+            恢复默认
+          </button>
+        </div>
+      </details>
     </div>
   )
 }

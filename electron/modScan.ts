@@ -107,13 +107,12 @@ export async function scanResources(projectRoot: string, options: ScanResourcesO
             }
           }
           // 单位判定与解析统一走 parseIniSections（节名小写）：
-          // [core]/[CORE]/[核心] 都识别（L12 + 中文显示层），行尾注释容忍
+          // [core]/[CORE]/[核心] 都识别（L12 + 中文显示层）
           const sections = parseIniSections(content)
           const core = sections.find((s) => s.name === 'core' || s.name === '核心')
           if (core) {
             const nameEntry = core.keys.find((k) => k.key.toLowerCase() === 'name')
-            // 去掉行内注释（骨架模板 name 后带「# 单位名…」说明）
-            const raw = nameEntry?.value.replace(/\s*#.*$/, '').trim()
+            const raw = nameEntry?.value.trim()
             if (raw) unitNames.add(raw)
           }
         }

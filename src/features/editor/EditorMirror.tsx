@@ -4,7 +4,8 @@
  * - 黑白专业主题，背景透明（配合 has-backdrop 半透明面板）
  * - Ctrl+S 保存回调
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AppIcon } from '../../components/AppIcon'
 import { Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, repositionTooltips, tooltips } from '@codemirror/view'
 import { defaultKeymap, indentWithTab } from '@codemirror/commands'
@@ -17,7 +18,7 @@ import { rustDoubleClickHelp, rustHoverExtension } from './rustHover'
 import { bilingualLabels } from './bilingualLabels'
 import { rustCompletionSource, setCompletionChineseMode, setCompletionTracker } from './completion'
 import { foldGutter, foldKeymap } from '@codemirror/language'
-import { lintGutter, lintKeymap } from '@codemirror/lint'
+import { diagnosticCount, forEachDiagnostic, lintGutter, lintKeymap, setDiagnosticsEffect, type Diagnostic } from '@codemirror/lint'
 import { colorDecorationExtension } from './colorDecorationsExtension'
 import { rustSectionFolding } from './sectionFolding'
 import { rustLintExtension } from './rustLint'
@@ -92,32 +93,57 @@ const editorTheme = EditorView.theme({
     // 与紧凑抽屉(z90)、mod-tools 菜单(z60)，低于全局弹窗(z200)
     zIndex: 95,
   },
-  // M34：候选过多时在提示框内滚动，避免撑出编辑器/视口被裁切；
-  // 宽度贴着可用视口约束（补全候选行可能很长）。
-  // 注意：ul 选择器必须带 .cm-tooltip 前缀与 CodeMirror baseTheme 同级
-  // specificity（.ͼb .cm-tooltip.cm-tooltip-autocomplete > ul），否则被
-  // baseTheme 的 max-height:10em 覆盖，高度限制不生效
   '.cm-tooltip-autocomplete': {
-    maxHeight: 'min(340px, 55vh)',
-    maxWidth: 'min(560px, calc(100vw - 24px))',
+    maxWidth: 'min(480px, calc(100vw - 24px))',
     display: 'flex',
     flexDirection: 'column',
   },
+  '&.cm-ime-composing .cm-tooltip-autocomplete': { visibility: 'hidden' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
-    overflowY: 'auto',
-    maxHeight: 'min(300px, 48vh)',
+    overflow: 'hidden auto',
+    minWidth: 'min(248px, calc(100vw - 26px))',
     maxWidth: '100%',
+    maxHeight: 'min(300px, 48vh)',
+    padding: 'var(--sp-1)',
+    fontFamily: 'var(--font-mono)',
   },
-  '.cm-tooltip-autocomplete > ul li': {
-    overflowX: 'hidden',
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+    display: 'grid',
+    gridTemplateColumns: '1em minmax(0, 1fr)',
+    alignItems: 'center',
+    gap: 'var(--sp-2)',
+    padding: 'var(--sp-1) var(--sp-2)',
+    borderRadius: 'var(--radius-sm)',
+    lineHeight: '1.35',
+  },
+  '.cm-tooltip-autocomplete .cm-completionIcon': { width: 'auto', padding: 0 },
+  '.cm-tooltip-autocomplete .cm-completionLabel, .cm-tooltip-autocomplete .cm-completionDetail': { display: 'none' },
+  '.cm-completion-content': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    alignItems: 'center',
+    gap: 'var(--sp-3)',
+    minWidth: 0,
+  },
+  '.cm-completion-content:has(> .cm-completion-description)': {
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)',
+  },
+  '.cm-bilingual-option': { display: 'grid', minWidth: 0 },
+  '.cm-bilingual-option > *, .cm-completion-description': {
+    overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  '.cm-completionLabel': { display: 'none' },
-  '.cm-bilingual-option': { display: 'inline-flex', flexDirection: 'column', lineHeight: '1.35', whiteSpace: 'normal', verticalAlign: 'middle' },
-  '.cm-bilingual-option small': { fontSize: '0.8em', color: 'var(--text-secondary)' },
+  '.cm-bilingual-option:has(> small) > span': { fontFamily: 'var(--font-ui)', fontWeight: '550' },
+  '.cm-bilingual-option small, .cm-completion-description': {
+    fontSize: 'max(12px, .86em)',
+    color: 'var(--text-secondary)',
+  },
+  '.cm-completion-description': { fontFamily: 'var(--font-ui)' },
+  '.cm-tooltip-autocomplete > ul > li:not([aria-selected]):hover': { backgroundColor: 'var(--surface-hover)' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--surface-hover)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 16%, var(--surface-0))',
+    boxShadow: 'inset 2px 0 var(--accent)',
     color: 'var(--text-primary)',
   },
   '.cm-search': {
@@ -161,7 +187,52 @@ const editorTheme = EditorView.theme({
   },
 })
 
+export function readEditorDiagnosticCounts(state: EditorState) {
+  const counts = { error: 0, warning: 0, other: 0 }
+  forEachDiagnostic(state, ({ severity }) => {
+    counts[severity === 'error' || severity === 'warning' ? severity : 'other']++
+  })
+  return counts
+}
+
+type EditorProblem = Pick<Diagnostic, 'from' | 'to' | 'message' | 'severity'>
+
+const problemSeverity = { error: '错误', warning: '警告', info: '提示', hint: '提示' }
+
+export function readEditorProblemGroups(state: EditorState) {
+  const groups = new Map<number, EditorProblem[]>()
+  forEachDiagnostic(state, ({ message, severity }, from, to) => {
+    const line = state.doc.lineAt(from).number
+    const problem = { from, to, message, severity }
+    const group = groups.get(line)
+    if (group) group.push(problem)
+    else groups.set(line, [problem])
+  })
+  return [...groups].sort(([a], [b]) => a - b).map(([line, problems]) => ({
+    line,
+    problems: problems.sort((a, b) => a.from - b.from),
+  }))
+}
+
+function focusFirstProblem(list: HTMLUListElement | null) {
+  (list?.querySelector<HTMLElement>('summary, button') ?? list)?.focus()
+}
+
+function ProblemText({ problem }: { problem: EditorProblem }) {
+  return <>
+    <span className="editor-problem-level" data-severity={problem.severity}>{problemSeverity[problem.severity]}</span>
+    <span>{problem.message}</span>
+  </>
+}
+
 export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo, fontFamily, fontSize, editorColors, chineseMode = false, translationMap, jumpTo, onJumpDone, rootPath, semanticCheckers, targetVersionName, fileName }: EditorMirrorProps) {
+  const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readEditorDiagnosticCounts> | null>(null)
+  const [problemState, setProblemState] = useState<EditorState | null>(null)
+  const problemListRef = useRef<HTMLUListElement>(null)
+  const problemPanelId = useId()
+  const reportDiagnostics = /\.(ini|template)$/i.test(fileName ?? '')
+  const problemsOpen = reportDiagnostics && problemState !== null
+  const problemGroups = useMemo(() => problemState ? readEditorProblemGroups(problemState) : [], [problemState])
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
@@ -175,6 +246,60 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
   const lintCompartment = useRef(new Compartment())
   const shortcutCompartment = useRef(new Compartment())
   const keyboardShortcuts = useWorkspaceStore((s) => s.settings.keyboardShortcuts)
+
+  useEffect(() => {
+    if (problemsOpen) focusFirstProblem(problemListRef.current)
+  }, [problemsOpen])
+
+  function openProblems(view: EditorView) {
+    setProblemState(view.state)
+    focusFirstProblem(problemListRef.current)
+    return true
+  }
+
+  function closeProblems() {
+    setProblemState(null)
+    viewRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!problemsOpen) return
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setProblemState(null)
+      viewRef.current?.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape, true)
+    return () => window.removeEventListener('keydown', closeOnEscape, true)
+  }, [problemsOpen])
+
+  function jumpToProblem({ from, to }: EditorProblem) {
+    const view = viewRef.current
+    if (!view || view.state.doc !== problemState?.doc) return
+    view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true })
+  }
+
+  function handleProblemKeys(event: globalThis.KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeProblems()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const list = problemListRef.current
+    if (!list?.contains(event.target as Node)) return
+    const rows = [...list.querySelectorAll<HTMLElement>('summary, button')]
+      .filter((row) => row.tagName === 'SUMMARY' || !row.parentElement?.closest('details:not([open])'))
+    if (!rows.length) return
+    event.preventDefault()
+    const current = rows.indexOf(event.target as HTMLElement)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
+      : event.key === 'ArrowDown' ? Math.min(current + 1, rows.length - 1) : Math.max(current - 1, 0)
+    rows[next].focus()
+  }
 
   useEffect(() => {
     onChangeRef.current = onChange
@@ -208,6 +333,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
         lineNumbers(),
         foldGutter(),
         lintGutter(),
+        EditorState.phrases.of({ Diagnostics: '当前文件的问题', 'No diagnostics': '未发现问题', close: '关闭' }),
         rustSectionFolding,
         colorDecorationExtension,
         highlightActiveLine(),
@@ -219,36 +345,44 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
         rustHoverExtension,
         rustDoubleClickHelp,
         bilingualLabels,
-        // aboveCursor：补全框显示在光标上方——中文输入时系统输入法候选窗
-        // 在光标正下方，框在下方会被完全挡住（表现为「中文补全不可用」；
-        // 空间不足时 CodeMirror 会自动翻回下方，不丢失候选）
         autocompletion({ override: [rustCompletionSource], activateOnTyping: true, aboveCursor: true,
           addToOptions: [{ position: 50, render: (completion) => {
             const dom = document.createElement('span')
-            dom.className = 'cm-bilingual-option'
+            dom.className = 'cm-completion-content'
+            dom.title = completion.detail ? `${completion.label}\n${completion.detail}` : completion.label
+            const label = document.createElement('span')
+            label.className = 'cm-bilingual-option'
             const [code, ...translation] = completion.label.split(' · ')
             const primary = document.createElement('span')
             primary.textContent = translation.length ? translation.join(' · ') : code
-            dom.append(primary)
+            label.append(primary)
             if (translation.length) {
               const secondary = document.createElement('small')
               secondary.textContent = code
-              dom.append(secondary)
+              label.append(secondary)
+            }
+            dom.append(label)
+            if (completion.detail) {
+              const detail = document.createElement('span')
+              detail.className = 'cm-completion-description'
+              detail.textContent = completion.detail
+              dom.append(detail)
             }
             return dom
           } }],
         }),
         tooltips({
-          // 输入法弹起时可视视口底部上移：补全空间按 visualViewport 计算，
-          // 候选才会在键盘上方翻转/压缩而不是落在软键盘下面
-          // （默认按 documentElement 布局视口计算，看不到键盘顶部）。
-          // 桌面 Electron 的 visualViewport 与布局视口一致，行为不变。
-          tooltipSpace: (_view) => {
+          tooltipSpace: (view) => {
             const vv = window.visualViewport
-            if (vv && vv.height > 0) {
-              return { top: vv.offsetTop, left: vv.offsetLeft, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height }
+            const space = vv && vv.height > 0
+              ? { top: vv.offsetTop, left: vv.offsetLeft, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height }
+              : { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight }
+            if (view.dom.querySelector('.cm-tooltip-autocomplete')) {
+              const { top, bottom } = view.scrollDOM.getBoundingClientRect()
+              space.top = Math.max(space.top, top)
+              space.bottom = Math.min(space.bottom, bottom)
             }
-            return { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight }
+            return space
           },
         }),
         search({ top: true }),
@@ -263,7 +397,9 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
           ...defaultKeymap,
           ...remainingSearchKeymap,
           ...foldKeymap,
-          ...lintKeymap,
+          ...lintKeymap.map((binding) => reportDiagnostics && binding.key === 'Mod-Shift-m'
+            ? { ...binding, run: openProblems }
+            : binding),
           indentWithTab,
         ]),
         EditorView.updateListener.of((update) => {
@@ -275,12 +411,21 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
             const line = update.state.doc.lineAt(pos)
             onCursorRef.current(line.number, pos - line.from + 1)
           }
+          if (reportDiagnostics) {
+            const checked = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect)))
+            if (checked || (update.docChanged && diagnosticCount(update.startState) !== diagnosticCount(update.state))) {
+              const counts = readEditorDiagnosticCounts(update.state)
+              setDiagnostics((previous) => previous?.error === counts.error && previous.warning === counts.warning && previous.other === counts.other ? previous : counts)
+            }
+            if (checked || update.docChanged) setProblemState((previous) => previous && update.state)
+          }
         }),
         editorTheme,
       ],
     })
     const view = new EditorView({ state, parent: containerRef.current })
     viewRef.current = view
+    onCursorRef.current(1, 1)
     // 可视视口变化（输入法弹起/收起、窗口尺寸变化、中文合成提交）→ 重定位补全浮层。
     // CodeMirror 默认只在 window resize 时重测，不感知 visualViewport
     let reopenTimer: ReturnType<typeof setTimeout> | undefined
@@ -289,9 +434,11 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     // 每次关掉候选都会被 compositionend 重新弹出来，无法主动关闭）
     let suppressReopenUntil = 0
     const onCompositionStart = () => {
+      view.dom.classList.add('cm-ime-composing')
       compositionStartDoc = view.state.doc.toString()
     }
     const onCompositionEnd = () => {
+      view.dom.classList.remove('cm-ime-composing')
       repositionTooltips(view)
       const startedDoc = compositionStartDoc
       compositionStartDoc = null
@@ -347,6 +494,10 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     }))) })
   }, [keyboardShortcuts])
 
+  useEffect(() => {
+    viewRef.current?.requestMeasure()
+  }, [fontFamily, fontSize])
+
   // 语义 lint 配置变化（检查器开关/项目根/目标版本/文件名）→ 热替换槽位（不重建编辑器）
   useEffect(() => {
     const view = viewRef.current
@@ -399,21 +550,84 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
 
   const monoFont = fontFamily === 'harmony' ? 'var(--font-ui)' : fontFamily === 'kaiti' ? 'KaiTi, "楷体", serif' : 'var(--font-mono)'
   return (
-    <div
-      ref={containerRef}
-      style={
-        {
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-          '--font-size': `${fontSize}px`,
-          '--mono-active': monoFont,
-          // 变量仅作用于本编辑器；清除覆盖后恢复 tokens.css 的深浅主题色。
-          ...Object.fromEntries(EDITOR_COLOR_OPTIONS.flatMap(({ key, cssVariable }) =>
-            editorColors?.[key] ? [[cssVariable, editorColors[key]]] : [],
-          )),
-        } as React.CSSProperties
-      }
-    />
+    <div className="editor-code">
+      <div
+        className="editor-code-host"
+        ref={containerRef}
+        style={
+          {
+            '--font-size': `${fontSize}px`,
+            '--mono-active': monoFont,
+            ...Object.fromEntries(EDITOR_COLOR_OPTIONS.flatMap(({ key, cssVariable }) =>
+              editorColors?.[key] ? [[cssVariable, editorColors[key]]] : [],
+            )),
+          } as React.CSSProperties
+        }
+      />
+      {problemsOpen && (
+        <section id={problemPanelId} className="editor-problem-panel" aria-label="当前文件的问题" onKeyDown={(event) => handleProblemKeys(event.nativeEvent)}>
+          <div className="editor-problem-heading">
+            <span>当前文件的问题</span>
+            <button type="button" className="editor-problem-close" aria-label="关闭问题列表" title="关闭问题列表 (Esc)" onClick={closeProblems}>
+              <AppIcon name="close" size={12} />
+            </button>
+          </div>
+          <ul className="editor-problem-list" ref={problemListRef} tabIndex={-1} aria-label="按行排列的问题">
+            {problemGroups.length === 0 && <li className="editor-problem-empty">{diagnostics ? '未发现问题' : '正在检查…'}</li>}
+            {problemGroups.map(({ line, problems }) => {
+              const first = problems[0]
+              const level = problemSeverity[first.severity]
+              const sameLevel = problems.every((problem) => problemSeverity[problem.severity] === level)
+              return <li key={line}>
+                {problems.length === 1 ? (
+                  <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(first)}>
+                    <span className="editor-problem-line">第 {line} 行</span>
+                    <ProblemText problem={first} />
+                  </button>
+                ) : (
+                  <details>
+                    <summary className="editor-problem-row editor-problem-group">
+                      <span className="editor-problem-line">第 {line} 行</span>
+                      <span className="editor-problem-level" data-severity={sameLevel ? first.severity : undefined}>
+                        {problems.length} 条{sameLevel ? level : '问题'}
+                      </span>
+                    </summary>
+                    <ul className="editor-problem-items" aria-label={`第 ${line} 行的问题`}>
+                      {problems.map((problem, index) => <li key={`${problem.severity}:${problem.message}:${index}`}>
+                        <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(problem)}>
+                          <ProblemText problem={problem} />
+                        </button>
+                      </li>)}
+                    </ul>
+                  </details>
+                )}
+              </li>
+            })}
+          </ul>
+        </section>
+      )}
+      {reportDiagnostics && (
+        <div className="editor-diagnostic-bar">
+          {diagnostics ? (
+            <button
+              type="button"
+              className="editor-diagnostic-summary"
+              title={problemsOpen ? '关闭当前文件的问题列表' : '打开当前文件的问题列表 (Ctrl+Shift+M)'}
+              aria-expanded={problemsOpen}
+              aria-controls={problemsOpen ? problemPanelId : undefined}
+              onClick={() => {
+                if (problemsOpen) closeProblems()
+                else if (viewRef.current) openProblems(viewRef.current)
+              }}
+            >
+              <AppIcon name="document" size={14} />
+              <span className={diagnostics.error ? 'diagnostic-error' : undefined}>错误 {diagnostics.error}</span>
+              <span className={diagnostics.warning ? 'diagnostic-warning' : undefined}>警告 {diagnostics.warning}</span>
+              {diagnostics.other > 0 && <span>提示 {diagnostics.other}</span>}
+            </button>
+          ) : <span className="editor-diagnostic-pending">正在检查…</span>}
+        </div>
+      )}
+    </div>
   )
 }

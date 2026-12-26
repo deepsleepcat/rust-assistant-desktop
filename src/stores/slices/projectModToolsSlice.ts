@@ -8,6 +8,7 @@ import { getBridge } from '../../services/bridge'
 import { generateModReport as generateModReportFn } from '../../features/modTools/modReport'
 import { contentForDisk, type ProjectSliceContext } from './projectShared'
 import type { ModPackProgress } from '../../types/modPack'
+import type { GamePreflightResult } from '../../types/bridge'
 
 export function createModToolActions(ctx: ProjectSliceContext) {
   const { set, get, deps } = ctx
@@ -156,27 +157,10 @@ export function createModToolActions(ctx: ProjectSliceContext) {
           const skippedTip = result.skippedLinks ? `；已跳过 ${result.skippedLinks} 个指向项目外的链接` : ''
           get().notify(`打包完成：${result.files} 个文件，${mb} MB → ${result.filePath}${skippedTip}`)
         }
-        // M12：打包后自动运行前检查（两种模式共用；不阻塞；结果持久化到设置「试玩联动」，
-        // 失败时追加提示引导去查看/修复——「打包 → 检查 → 进游戏」闭环）
-        void getBridge()
-          .game.preflight(project.rootPath)
+        void deps.bridge.game.preflight(project.rootPath)
           .then((r) => {
-            if (!r) return
-            // 打包后项目可能已被关闭/切换：仅当仍是当前项目时才追加失败通知
-            // （检查结果本身仍写入设置，供设置页「上次检查」查看）
-            const stillActive = get().activeProjectId === project.id
-            const errors = r.issues.filter((i) => i.severity === 'error').length
-            const warnings = r.issues.filter((i) => i.severity === 'warning').length
-            // 经 updateSettings（sanitize + 持久化）
-            get().updateSettings({
-              gameLastCheck: {
-                at: Date.now(),
-                ok: r.ok,
-                message: r.issues.length === 0 ? '检查通过' : `${errors} 个错误，${warnings} 个警告`,
-              },
-            })
-            if (!r.ok && stillActive) {
-              get().notify(`运行前检查发现 ${errors} 个错误（设置 → 试玩联动 查看详情）`)
+            if (!r.ok && get().activeProjectId === project.id) {
+              get().notify('运行前检查未通过，可在工作区 → 模组工具 → 运行前检查查看详情')
             }
           })
           .catch(() => undefined)
@@ -199,9 +183,28 @@ export function createModToolActions(ctx: ProjectSliceContext) {
       if (!project) return
       try {
         const result = await deps.bridge.mod.check(project.rootPath)
-        set({ modCheckResult: result, modDialog: 'check' })
+        if (get().activeProjectId === project.id) set({ modCheckResult: result, modDialog: 'check' })
       } catch (err) {
-        get().notify(`检查失败：${err instanceof Error ? err.message : String(err)}`)
+        if (get().activeProjectId === project.id) get().notify(`检查失败：${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
+
+    showGamePreflight(projectId: string, result: GamePreflightResult) {
+      if (get().activeProjectId === projectId) set({ modDialog: 'preflight', modPreflight: { status: 'done', result } })
+    },
+
+    async checkModPreflight() {
+      const project = ctx.activeProject()
+      if (!project) { get().notify('请先打开一个模组项目'); return }
+      if (get().modDialog === 'preflight' && get().modPreflight?.status === 'checking') return
+      const pending = { status: 'checking' } as const
+      set({ modDialog: 'preflight', modPreflight: pending })
+      const current = () => get().activeProjectId === project.id && get().modDialog === 'preflight' && get().modPreflight === pending
+      try {
+        const result = await deps.bridge.game.preflight(project.rootPath)
+        if (current()) get().showGamePreflight(project.id, result)
+      } catch (err) {
+        if (current()) set({ modPreflight: { status: 'failed', message: err instanceof Error ? err.message : String(err) } })
       }
     },
 

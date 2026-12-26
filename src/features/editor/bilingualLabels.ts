@@ -1,5 +1,5 @@
-import { StateEffect } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import { RangeSet, StateEffect, StateField } from '@codemirror/state'
+import { Decoration, EditorView, GutterMarker, ViewPlugin, gutterLineClass, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { findCodeByCode, findLogicBoolean, getAllSections, getEnToZhDict, getKeyZhToEnDict, getLogicIdentifierEnToZhDict, isPreserveValueKey, loadCodeData, normalizeSectionName } from '../../services/codeData'
 import { findConfigCommentStart, findKeyValueSeparator } from '../../services/configSyntax'
 
@@ -85,7 +85,49 @@ function labels(view: EditorView): DecorationSet {
 
 const refreshLabels = StateEffect.define<null>()
 
-export const bilingualLabels = [ViewPlugin.fromClass(class {
+const bilingualLineMarker = new class extends GutterMarker {
+  elementClass = 'cm-bilingual-line'
+}()
+
+const bilingualGutterLines = StateField.define<RangeSet<GutterMarker>>({
+  create: (state) => translatedLineRanges(state),
+  update: (ranges, transaction) => {
+    if (transaction.effects.some((effect) => effect.is(refreshLabels))) return translatedLineRanges(transaction.state)
+    if (!transaction.docChanged) return ranges
+
+    let updated = ranges.map(transaction.changes)
+    transaction.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      const first = transaction.state.doc.lineAt(fromB)
+      const last = transaction.state.doc.lineAt(toB)
+      const add = []
+      for (let number = first.number; number <= last.number; number++) {
+        const line = transaction.state.doc.line(number)
+        if (bilingualLabelsForLine(line.text).length) add.push(bilingualLineMarker.range(line.from))
+      }
+      updated = updated.update({
+        filterFrom: first.from,
+        filterTo: last.to,
+        filter: (from) => from < first.from || from > last.to,
+        add,
+      })
+    })
+    return updated
+  },
+  provide: (field) => gutterLineClass.from(field),
+})
+
+function translatedLineRanges(state: EditorView['state']) {
+  const ranges = []
+  for (let number = 1; number <= state.doc.lines; number++) {
+    const line = state.doc.line(number)
+    if (bilingualLabelsForLine(line.text).length) ranges.push(bilingualLineMarker.range(line.from))
+  }
+  return RangeSet.of(ranges)
+}
+
+export const bilingualLabels = [bilingualGutterLines, EditorView.theme({
+  '&': { '--cm-annotation-size': 'max(12px, calc(var(--font-size, 14px) * .82))' },
+}), ViewPlugin.fromClass(class {
   decorations: DecorationSet
   destroyed = false
   constructor(view: EditorView) {
@@ -99,6 +141,24 @@ export const bilingualLabels = [ViewPlugin.fromClass(class {
   }
   destroy() { this.destroyed = true }
 }, { decorations: (plugin) => plugin.decorations }), EditorView.baseTheme({
-  '.cm-bilingual-key': { display: 'inline-block', position: 'relative', paddingTop: '1em', fontSize: '0.85em', lineHeight: '1.15' },
-  '.cm-bilingual-key::before': { content: 'attr(data-label)', position: 'absolute', top: '0', left: '0', fontSize: '1em', lineHeight: '1', color: 'var(--cm-label, var(--text-primary))', whiteSpace: 'nowrap', pointerEvents: 'none' },
+  '.cm-gutterElement.cm-bilingual-line': {
+    transform: 'translateY(calc(var(--cm-annotation-size) * 1.2 + 3px))',
+  },
+  '.cm-bilingual-key': {
+    display: 'inline-block',
+    position: 'relative',
+    paddingTop: 'calc(var(--cm-annotation-size) * 1.2 + 3px)',
+  },
+  '.cm-bilingual-key::before': {
+    content: 'attr(data-label)',
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    fontSize: 'var(--cm-annotation-size)',
+    fontWeight: '400',
+    lineHeight: '1.2',
+    color: 'var(--cm-label, var(--text-secondary))',
+    whiteSpace: 'nowrap',
+    pointerEvents: 'none',
+  },
 })]

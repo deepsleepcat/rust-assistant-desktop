@@ -54,6 +54,29 @@ export function createWorkspaceStore(bridge: BridgeApi) {
   let authGeneration = 0
 
   return create<WorkspaceStore>()((set, get) => {
+    async function authenticateCommunity(request: () => Promise<CommunityAuthStatus>): Promise<boolean> {
+      const current = get().communityAuth
+      if (current.status === 'loading' || current.status === 'checking') return false
+      const generation = ++authGeneration
+      set({ communityAuth: { status: 'loading', user: current.user, error: null } })
+      try {
+        const result = await request()
+        if (generation !== authGeneration) return false
+        const status = mapBridgeAuthState(result.state)
+        set({ communityAuth: { status, user: mapBridgeUser(result.user), error: null } })
+        return status === 'signed_in'
+      } catch (error) {
+        if (generation === authGeneration) {
+          set({ communityAuth: {
+            status: current.status === 'signed_in' ? 'signed_in' : 'error',
+            user: current.user,
+            error: error instanceof Error ? error.message : String(error),
+          } })
+        }
+        return false
+      }
+    }
+
     function persist(): void {
       const s = get()
       if (persistTimer) clearTimeout(persistTimer)
@@ -183,6 +206,7 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       modDialog: null,
       modPackTask: null,
       modCheckResult: null,
+      modPreflight: null,
       modReport: null,
       modReportOpen: false,
       modReportBusy: false,
@@ -219,36 +243,16 @@ export function createWorkspaceStore(bridge: BridgeApi) {
         }
       },
       async loginCommunity(username: string, password: string) {
-        const current = get().communityAuth
-        if (current.status === 'loading' || current.status === 'checking') return
-        const generation = ++authGeneration
-        set({ communityAuth: { status: 'loading', user: current.user, error: null } })
-        try {
-          const bridgeAuth = bridge.auth
-          if (!bridgeAuth) throw new Error('云仓库登录仅支持桌面端')
-          const status = await bridgeAuth.login(username.trim(), password)
-          if (generation !== authGeneration) return
-          set({ communityAuth: { status: mapBridgeAuthState(status.state), user: mapBridgeUser(status.user), error: null } })
-        } catch (error) {
-          if (generation !== authGeneration) return
-          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error) } })
-        }
+        return authenticateCommunity(() => {
+          if (!bridge.auth) throw new Error('云仓库登录仅支持桌面端')
+          return bridge.auth.login(username.trim(), password)
+        })
       },
       async registerCommunity(input: { username: string; password: string; email?: string; verificationCode?: string }) {
-        const current = get().communityAuth
-        if (current.status === 'loading' || current.status === 'checking') return
-        const generation = ++authGeneration
-        set({ communityAuth: { status: 'loading', user: current.user, error: null } })
-        try {
-          const bridgeAuth = bridge.auth
-          if (!bridgeAuth) throw new Error('云仓库注册仅支持桌面端')
-          const status = await bridgeAuth.register(input)
-          if (generation !== authGeneration) return
-          set({ communityAuth: { status: mapBridgeAuthState(status.state), user: mapBridgeUser(status.user), error: null } })
-        } catch (error) {
-          if (generation !== authGeneration) return
-          set({ communityAuth: { status: 'error', user: get().communityAuth.user, error: error instanceof Error ? error.message : String(error) } })
-        }
+        return authenticateCommunity(() => {
+          if (!bridge.auth) throw new Error('云仓库注册仅支持桌面端')
+          return bridge.auth.register(input)
+        })
       },
       async requestCommunityEmailVerification(email: string) {
         const bridgeAuth = bridge.auth

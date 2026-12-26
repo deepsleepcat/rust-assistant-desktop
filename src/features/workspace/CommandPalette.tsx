@@ -101,11 +101,29 @@ export function CommandPalette() {
         icon: <IconClose size={15} />,
         run: () => activeTabId && closeTab(activeTabId),
       },
-      { id: 'mod-create', title: '模组：自述文件（创建/编辑）…', en: 'Mod: mod-info.txt…', icon: <AppIcon name="box" size={15} />, run: () => { setModDialog('createMod'); setOpen(false) } },
+      { id: 'new-mod', title: '新建模组…', en: 'New mod…', icon: <AppIcon name="folder-plus" size={15} />, run: () => { setOpen(false); setModDialog('newMod') } },
+      ...(rootPath ? [{ id: 'mod-create', title: '模组：自述文件（创建/编辑）…', en: 'Mod: mod-info.txt…', icon: <AppIcon name="box" size={15} />, run: () => { setModDialog('createMod'); setOpen(false) } }] : []),
       { id: 'mod-create-unit', title: '模组：新建单位…', en: 'Mod: new unit…', icon: <AppIcon name="tower" size={15} />, run: () => { setModDialog('createUnit'); setOpen(false) } },
       { id: 'mod-unit-library', title: '模组：单位库', en: 'Mod: unit library', icon: <AppIcon name="tower" size={15} />, run: () => { setOpen(false); useWorkspaceStore.getState().setUnitLibraryOpen(true) } },
+      ...(rootPath ? [{
+        id: 'mod-open-directory',
+        title: '打开模组目录',
+        en: 'Open mod folder',
+        icon: <IconFolder size={15} />,
+        run: async () => {
+          setOpen(false)
+          const { notify } = useWorkspaceStore.getState()
+          try {
+            const result = await getBridge().game.openDir(rootPath)
+            if (!result.ok) notify(`打开模组目录失败：${result.message ?? '未知原因'}`)
+          } catch (error) {
+            notify(`打开模组目录失败：${error instanceof Error ? error.message : String(error)}`)
+          }
+        },
+      }] : []),
       { id: 'mod-pack', title: '模组：打包（.rwmod）', en: 'Mod: pack (.rwmod)', icon: <AppIcon name="box" size={15} />, run: () => { setOpen(false); void packModProject() } },
       { id: 'mod-check', title: '模组：检查单位', en: 'Mod: check units', icon: <AppIcon name="zoom" size={15} />, run: () => { setOpen(false); void checkModProject() } },
+      { id: 'mod-preflight', title: '模组：运行前检查', en: 'Mod: preflight check', icon: <AppIcon name="check" size={15} />, run: () => { setOpen(false); void useWorkspaceStore.getState().checkModPreflight() } },
       { id: 'mod-optimize', title: '模组：优化（清理垃圾）', en: 'Mod: optimize', icon: <AppIcon name="tools" size={15} />, run: () => { setOpen(false); setModDialog('optimize') } },
       { id: 'mod-translation-repair', title: '模组：修复中文翻译损坏', en: 'Mod: repair translations', icon: <AppIcon name="text" size={15} />, run: () => { setOpen(false); setModDialog('translationRepair') } },
       { id: 'template-library', title: '模板库管理（本地浏览/导入/删除）', en: 'Template library', icon: <AppIcon name="box" size={15} />, run: () => { setOpen(false); useWorkspaceStore.getState().setTemplateLibraryOpen(true) } },
@@ -161,7 +179,7 @@ export function CommandPalette() {
         },
       },
     ],
-    [importModProject, setSettingsOpen, setModDialog, packModProject, checkModProject, activeTabId, closeTab, setOpen, leftCollapsed, settingsKey, gitPanelOpen],
+    [importModProject, setSettingsOpen, setModDialog, packModProject, checkModProject, activeTabId, closeTab, setOpen, leftCollapsed, settingsKey, gitPanelOpen, rootPath],
   )
 
   // 文件结果排在命令前面：输入时先看到能直接打开的文件

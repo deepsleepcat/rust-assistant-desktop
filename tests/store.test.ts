@@ -32,6 +32,28 @@ describe('工作区 store 业务流', () => {
     expect(store.getState().settings.theme).toBe('light')
   })
 
+  it('切换云仓库账号失败时保留原会话，成功后才更新账号', async () => {
+    const first = { id: 1, username: 'fixture-first' }
+    const next = { id: 2, username: 'fixture-next' }
+    const login = vi.fn<NonNullable<typeof bridge.auth>['login']>()
+      .mockRejectedValueOnce(new Error('登录未通过'))
+      .mockResolvedValueOnce({ state: 'signed-in', user: next })
+    bridge.auth = {
+      status: async () => ({ state: 'signed-in', user: first }),
+      login,
+      register: async () => ({ state: 'signed-out' }),
+      requestEmailVerification: async () => {},
+      logout: async () => ({ state: 'signed-out' }),
+    }
+    await store.getState().refreshCommunityAuth()
+    const switchAccount = store.getState().loginCommunity
+    await expect(switchAccount('fixture-next', 'fixture-invalid')).resolves.toBe(false)
+    expect(store.getState().communityAuth).toMatchObject({ status: 'signed_in', user: first, error: '登录未通过' })
+    await expect(switchAccount(' fixture-next ', 'fixture-valid')).resolves.toBe(true)
+    expect(login).toHaveBeenLastCalledWith('fixture-next', 'fixture-valid')
+    expect(store.getState().communityAuth).toMatchObject({ status: 'signed_in', user: next, error: null })
+  })
+
   it('打开项目后文件树可读取（含中文路径）', async () => {
     await store.getState().init()
     await store.getState().openProject()
@@ -57,6 +79,76 @@ describe('工作区 store 业务流', () => {
     expect(importMod).toHaveBeenLastCalledWith('archive')
     await store.getState().startModImport('folder')
     expect(importMod).toHaveBeenLastCalledWith('folder')
+  })
+
+  it('新建模组取消目录选择时保留原项目与编辑内容', async () => {
+    await store.getState().init()
+    await store.getState().openProject()
+    const currentRoot = store.getState().projects[0].rootPath
+    const createProject = vi.fn().mockResolvedValue(null)
+    bridge.mod.createProject = createProject
+    const openedTab = {
+      id: 'dirty-tab', name: 'draft.ini', path: `${currentRoot}\\draft.ini`, content: 'unsaved', original: '',
+      hasBom: false, dirty: true, translationEnabled: false, size: 8, mtimeMs: 0,
+    }
+    store.setState({ openTabs: [openedTab], activeTabId: openedTab.id, confirmDirtySwitch: async () => false })
+
+    await expect(store.getState().startModCreate({ title: '新模组' })).resolves.toBe(false)
+    expect(createProject).not.toHaveBeenCalled()
+    expect(store.getState().projects[0].rootPath).toBe(currentRoot)
+    expect(store.getState().openTabs[0]).toMatchObject({ content: 'unsaved', dirty: true })
+  })
+
+  it('新建模组成功后切换到新项目并刷新文件树', async () => {
+    await store.getState().init()
+    const rootPath = 'C:\\模组\\新项目'
+    bridge.project.readDir = vi.fn().mockResolvedValue([])
+    bridge.mod.createProject = vi.fn().mockResolvedValue({ rootPath, name: '新项目', musicFailed: [] })
+
+    await expect(store.getState().startModCreate({ title: '新项目' })).resolves.toBe(true)
+    expect(store.getState().projects[0]).toMatchObject({ rootPath, name: '新项目' })
+    expect(store.getState().activeProjectId).toBe(store.getState().projects[0].id)
+    expect(store.getState().activeSurface).toBe('editor')
+    expect(bridge.project.readDir).toHaveBeenCalledWith(rootPath, rootPath, false)
+  })
+
+  it('游戏导入只写入用户选择的目录，并打开导入所得项目', async () => {
+    await store.getState().init()
+    const target = { rootPath: MOCK_PROJECT_ROOT, name: '目标目录' }
+    const pick = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(target)
+    const importSample = vi.fn(async () => ({ rootPath: target.rootPath, units: 2, files: 4 }))
+    const importMod = vi.fn(async () => ({ rootPath: target.rootPath, files: 3 }))
+    bridge.project.openFolderDialog = pick
+    bridge.game.importSample = importSample
+    bridge.game.importMod = importMod
+
+    await store.getState().startGameModImport({ gamePath: '/game', unitCount: 2 })
+    expect(importSample).not.toHaveBeenCalled()
+    await store.getState().startGameModImport({ gamePath: '/game', unitCount: 2 })
+    expect(importSample).toHaveBeenCalledWith('/game', target.rootPath, expect.objectContaining({ title: '官方单位示例' }))
+    await store.getState().startGameModImport({ gamePath: '/game', fileName: '小坦克.rwmod' })
+    expect(importMod).toHaveBeenCalledWith('/game', '小坦克.rwmod', target.rootPath)
+    expect(store.getState().projects.find((item) => item.id === store.getState().activeProjectId)?.name).toBe('小坦克')
+    expect(store.getState().activeSurface).toBe('editor')
+  })
+
+  it('运行前检查保留定位结果，关闭弹窗后不被迟到结果重新打开', async () => {
+    await store.getState().init()
+    await store.getState().openProject()
+    const result = { ok: false, issues: [{ severity: 'error' as const, message: '缺少图片', locations: [{ file: 'units/a.ini', line: 7 }] }] }
+    let resolve!: (response: typeof result) => void
+    const pending = new Promise<typeof result>((done) => { resolve = done })
+    bridge.game.preflight = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(result)
+    const settings = store.getState().settings
+    const checking = store.getState().checkModPreflight()
+    expect(store.getState().modPreflight).toEqual({ status: 'checking' })
+    store.getState().setModDialog(null)
+    resolve(result)
+    await checking
+    expect(store.getState().modDialog).toBeNull()
+    await store.getState().checkModPreflight()
+    expect(store.getState().modPreflight).toEqual({ status: 'done', result })
+    expect(store.getState().settings).toBe(settings)
   })
 
   it('导入/注册新项目时清空上个项目的检查与修复状态（M39 防串数据回归）', async () => {

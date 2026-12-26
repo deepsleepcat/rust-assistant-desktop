@@ -16,23 +16,24 @@ interface ModalProps {
   footer?: ReactNode
   wide?: boolean
   spacious?: boolean
+  closeDisabled?: boolean
 }
 
-export function Modal({ title, onClose, children, footer, wide, spacious }: ModalProps) {
-  // Escape 走全局弹窗栈（多弹窗叠放时只关最上层）
-  useEscapeHandler(onClose)
+export function Modal({ title, onClose, children, footer, wide, spacious, closeDisabled }: ModalProps) {
+  const close = () => { if (!closeDisabled) onClose() }
+  useEscapeHandler(close)
   const titleId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   // M29：打开时焦点移入弹窗（优先 [autofocus]）、Tab 循环、关闭后恢复原焦点
   useFocusTrap(cardRef, true)
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={cardRef} className={`modal-card${wide ? ' settings' : ''}${spacious ? ' modal-spacious' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-header" id={titleId}>
           {title}
           <span className="grow" />
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <button className="icon-btn" onClick={close} disabled={closeDisabled} aria-label="关闭">
             <IconClose size={15} />
           </button>
         </div>

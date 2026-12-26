@@ -3,9 +3,8 @@
  * No remote fonts or assets are used here; all icons remain AppIcon resources.
  */
 :root {
-  --titlebar-h: 52px;
   --statusbar-h: 28px;
-  --desktop-rail-w: 58px;
+  --desktop-rail-w: 72px;
   --desktop-frame-gap: 6px;
   --desktop-frame-radius: var(--radius-lg);
   --desktop-panel-inset: var(--sp-1);
@@ -17,7 +16,6 @@
   --settings-nav-radius: calc(var(--radius-lg) + var(--sp-1));
   --desktop-glass-blur: 18px;
   --desktop-shadow: 0 18px 50px rgba(16, 16, 18, .12);
-  --desktop-panel-shadow: 0 8px 24px rgba(16, 16, 18, .07);
 
   /* 桌面壳层表面（语义 token）：无背景时是玻璃混合，背景图模式（.has-backdrop）整体
      指向 tokens.css 的 --veil-* 轻薄底色，保证全应用只有一层半透明遮罩 */
@@ -43,9 +41,6 @@
 /* 相邻层级改用 1%-3% 底色微对比划分区域，不再画结构边框。
    保留：输入框边框、:focus-visible 焦点环、分隔条拖动反馈、错误语义底色 */
 .app.has-backdrop::before { content: none; }
-.desktop-shell .titlebar { border-bottom: 0; }
-.desktop-shell .statusbar { border-top: 0; }
-.desktop-shell .desktop-rail { border-right: 0; }
 .desktop-shell .sidebar,
 .desktop-shell .sidebar > .panel:first-child { border-right: 0; border-bottom: 0; }
 .desktop-shell .app-body > .conversation-panel,
@@ -62,20 +57,14 @@
 .desktop-shell .setting-row { border-bottom: 0; }
 html[data-theme="light"] {
   --desktop-canvas: #e9e9e7;
-  --desktop-light: rgba(255, 255, 255, .78);
   --desktop-glass: rgba(255, 255, 255, .66);
   --desktop-glass-strong: rgba(255, 255, 255, .72);
-  --desktop-glass-hover: rgba(255, 255, 255, .94);
-  --desktop-rail-shadow: 0 18px 48px rgba(0, 0, 0, .09);
 }
 
 html[data-theme="dark"] {
   --desktop-canvas: #101011;
-  --desktop-light: rgba(255, 255, 255, .06);
   --desktop-glass: rgba(28, 28, 30, .72);
   --desktop-glass-strong: rgba(36, 36, 38, .72);
-  --desktop-glass-hover: rgba(50, 50, 53, .94);
-  --desktop-rail-shadow: 0 20px 52px rgba(0, 0, 0, .38);
 }
 
 body {
@@ -176,12 +165,7 @@ html[data-theme="dark"] .app::before {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 6px;
-  border: 0;
-  border-right: 1px solid var(--border-strong);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: var(--desktop-frame-gap) var(--sp-2) var(--sp-2);
 }
 
 .desktop-rail::before {
@@ -196,165 +180,70 @@ html[data-theme="dark"] .app::before {
 }
 
 .desktop-rail-brand {
-  position: relative;
-  width: 38px;
-  height: 38px;
   display: grid;
   place-items: center;
-  flex: none;
-  /* 透明底 + 正方形黑 R（与应用图标同款构图） */
+  flex: 0 0 var(--titlebar-h);
   color: var(--text-primary);
 }
-
-.desktop-rail-brand-mark { transform: translateX(-1px); }
-.desktop-rail-brand-tooltip { display: none; }
 
 .desktop-rail-nav {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  gap: var(--sp-1);
   width: 100%;
-  margin-top: 24px;
+  margin-block: var(--sp-3);
 }
 
-.desktop-rail-button,
-.desktop-rail-account {
+.desktop-rail-button {
   position: relative;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--sp-1) 0;
+  border: var(--desktop-hairline) solid transparent;
+  border-radius: var(--radius);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font: 500 12px/1.2 var(--font-ui);
+  white-space: nowrap;
   cursor: pointer;
-  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
-.desktop-rail-button:hover,
-.desktop-rail-button:focus-visible,
-.desktop-rail-account:hover,
-.desktop-rail-account:focus-visible,
-.desktop-rail-account.open {
+.desktop-rail-button img { opacity: .78; }
+.desktop-rail-button:hover {
   color: var(--text-primary);
-  background: var(--desktop-glass-hover);
-  border-color: var(--border);
+  background: var(--surface-hover);
 }
-
-.desktop-rail-button.active {
+.desktop-rail-button[aria-current="page"] {
+  border-color: var(--desktop-edge);
+  background: var(--surface-active);
   color: var(--text-primary);
-  background: var(--desktop-glass-strong);
-  border-color: var(--border-strong);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+  font-weight: 600;
 }
-
-.desktop-rail-button.active::before {
+.desktop-rail-button[aria-current="page"] img { opacity: 1; }
+.desktop-rail-button[aria-current="page"]::before {
   content: "";
   position: absolute;
-  left: -7px;
-  width: 3px;
-  height: 18px;
-  border-radius: 0 3px 3px 0;
-  background: var(--text-primary);
-}
-
-.desktop-rail-button img,
-.desktop-rail-account img { opacity: .9; }
-
-.desktop-rail-tooltip {
-  position: absolute;
-  left: calc(100% + 12px);
+  inset-inline-start: 0;
   top: 50%;
-  z-index: 30;
-  width: max-content;
-  max-width: 220px;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--desktop-glass-strong);
-  color: var(--text-primary);
-  box-shadow: var(--desktop-panel-shadow);
-  font: 12px/1.2 var(--font-ui);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(-50%) translateX(-3px);
-  transition: opacity .14s ease, transform .14s ease;
-}
-.desktop-rail-tooltip small {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-muted);
-  font: 12px/1.2 var(--font-ui);
-  letter-spacing: .04em;
+  width: 2px;
+  height: var(--sp-4);
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  transform: translateY(-50%);
 }
 
-.desktop-rail-button:hover .desktop-rail-tooltip,
-.desktop-rail-button:focus-visible .desktop-rail-tooltip,
-.desktop-rail-account:hover .desktop-rail-tooltip,
-.desktop-rail-account:focus-visible .desktop-rail-tooltip { opacity: 1; transform: translateY(-50%) translateX(0); }
-
-.desktop-rail-footer {
-  position: relative;
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--divider);
+.desktop-rail-actions {
+  width: 100%;
+  margin-block-start: auto;
+  padding-block-start: var(--sp-2);
+  border-block-start: var(--desktop-hairline) solid var(--desktop-edge);
 }
 
-.desktop-rail-account {
-  border-color: var(--border);
-  background: var(--desktop-glass-strong);
-  color: var(--text-secondary);
-}
-
-.desktop-account-initial {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%; corner-shape: round;
-  background: var(--text-primary);
-  color: var(--desktop-canvas);
-  font: 700 11px/1 var(--font-ui);
-}
-
-.desktop-account-menu {
-  position: absolute;
-  left: calc(100% + 12px);
-  bottom: 0;
-  z-index: 40;
-  width: 224px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--desktop-glass-strong);
-  box-shadow: var(--desktop-shadow);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  transform-origin: bottom left;
-  animation: account-menu-open 180ms cubic-bezier(.2, .8, .2, 1) both;
-}
-
-@keyframes account-menu-open {
-  from { opacity: 0; transform: translateY(8px) scale(.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-body.ra-reduced-motion .desktop-account-menu,
-body.ra-low-performance .desktop-account-menu { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .desktop-account-menu { animation: none; }
-}
-
-.desktop-rail .desktop-account-menu {
-  background: var(--desktop-glass-strong);
-  -webkit-backdrop-filter: blur(28px) saturate(1.1);
-  backdrop-filter: blur(28px) saturate(1.1);
-}
 .desktop-shell .titlebar,
 .desktop-shell .statusbar {
   background: var(--shell-chrome);
@@ -386,49 +275,11 @@ body.ra-low-performance .desktop-account-menu { animation: none; }
 .desktop-shell .wb-left .tree { background: transparent; }
 .desktop-shell .wb-left .panel-header { background: transparent; }
 body.ra-low-performance .desktop-rail::before,
-body.ra-low-performance .desktop-rail .desktop-account-menu,
 body.ra-low-performance .desktop-shell .titlebar,
 body.ra-low-performance .desktop-shell .statusbar,
 body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-.desktop-account-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 9px 10px;
-  border-bottom: 1px solid var(--divider);
-}
-
 .mod-pack-progress progress { accent-color: var(--text-primary); }
-
-.desktop-account-name { overflow: hidden; color: var(--text-primary); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.desktop-account-status { color: var(--text-muted); font-size: 12px; }
-.desktop-account-menu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  margin-top: 3px;
-  padding: 8px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: 12.5px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.desktop-account-menu button:hover,
-.desktop-account-menu button:focus-visible { background: var(--surface-hover); color: var(--text-primary); }
-.desktop-account-avatar {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%; corner-shape: round;
-  overflow: hidden;
-  background: var(--surface-2);
-}
 
 /* 中文在上、小号英文在下（T9 展示层双语） */
 .bilingual,
@@ -448,72 +299,104 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
 .setting-row .label .label-en { display: block; margin-top: 1px; }
 .cmd-label { flex: 1; min-width: 0; }
 
-.titlebar,
-.statusbar,
-.app-body {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .titlebar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(400px, 44%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
   height: var(--titlebar-h);
   flex: none;
-  padding: 0 16px;
-  padding-right: 112px;
-  border-radius: 0;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  -webkit-app-region: drag;
+}
+
+.titlebar-context {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.titlebar-app {
+  padding-inline-end: var(--sp-2);
+  border-inline-end: var(--desktop-hairline) solid var(--desktop-edge);
+  font-weight: 600;
+}
+.titlebar-page {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.titlebar-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  height: var(--ctrl-h);
+  padding: 0 var(--sp-2);
+  border: var(--desktop-hairline) solid var(--desktop-edge);
+  border-radius: var(--radius);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  font: 12px var(--font-ui);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.titlebar-search:hover { border-color: var(--border-strong); background: var(--surface-0); color: var(--text-primary); }
+.titlebar-search-label { flex: 1; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.titlebar-search kbd {
+  padding: 0 var(--sp-1);
+  border: var(--desktop-hairline) solid var(--desktop-edge);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  font: inherit;
+  white-space: nowrap;
 }
 
 .window-controls {
-  position: absolute;
-  top: 0;
-  right: var(--sp-2);
-  bottom: 0;
   display: flex;
-  align-items: center;
+  justify-self: end;
   -webkit-app-region: no-drag;
 }
 .window-controls button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 32px;
+  width: 40px;
+  height: var(--ctrl-h);
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-secondary);
   cursor: default;
 }
 .window-controls svg { stroke: currentColor; stroke-width: 1; }
 .window-controls button:hover { background: var(--surface-hover); color: var(--text-primary); }
-.window-controls button:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -3px; }
 .window-controls .window-close:hover { background: #c42b1c; color: #fff; }
-.titlebar-inner { gap: 9px; }
-.titlebar-ai {
-  grid-column: 3;
+.titlebar-actions {
+  display: flex;
+  align-items: center;
   justify-self: end;
+  gap: var(--sp-1);
+}
+.titlebar-ai {
   width: 32px;
-  height: 32px;
+  height: var(--ctrl-h);
+  -webkit-app-region: no-drag;
 }
 .titlebar-ai[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.titlebar-search {
-  /* 相对整个标题栏绝对居中：右侧有 112px 窗口按钮保护区，grid 内容区中心≠窗口中心 */
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(430px, 40vw);
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--desktop-glass-strong);
-  color: var(--text-muted);
+.desktop-rail-button:focus-visible,
+.titlebar-search:focus-visible,
+.titlebar-ai:focus-visible,
+.window-controls button:focus-visible,
+.statusbar .sb-git:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: none;
 }
-.titlebar-search:hover,
-.titlebar-search:focus-visible { border-color: var(--border-strong); background: var(--desktop-glass-hover); color: var(--text-primary); }
-.titlebar-search .hint { gap: 3px; }
-.titlebar-search kbd { padding: 1px 5px; border-color: var(--divider); background: var(--surface-hover); }
 
 .app-body {
   position: relative;
@@ -562,29 +445,44 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
 .surface-layer > .community-panel { flex: 1; min-width: 0; min-height: 0; border: 0; border-radius: 0; background: transparent; }
 
 .statusbar {
-  height: var(--statusbar-h);
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
   flex: none;
-  gap: 12px;
-  padding: 0 12px;
-  border-radius: 0;
-  background: transparent;
-}
-.statusbar .sb-surface { color: var(--text-primary); font-weight: 650; }
-.statusbar .sb-connection { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); }
-.statusbar .sb-dirty { color: var(--warning); }
-.statusbar .sb-version { color: var(--text-muted); }
-/* Git 芯片（feat/git-visual-center）：点击开合编辑器右侧 Git 面板 */
-.statusbar .sb-git {
-  border: none;
-  background: none;
-  font: inherit;
+  gap: var(--sp-3);
+  height: var(--statusbar-h);
+  padding: 0 var(--sp-4);
   color: var(--text-secondary);
-  cursor: pointer;
-  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.statusbar .sb-left,
+.statusbar .sb-git-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.statusbar .sb-left { flex: 1 1 0; }
+.statusbar .sb-group,
+.statusbar .sb-connection { display: flex; align-items: center; gap: var(--sp-2); }
+.statusbar .sb-meta { margin-inline-start: auto; }
+.statusbar > :not(.sb-meta) + .sb-meta { padding-inline-start: var(--sp-3); border-inline-start: var(--desktop-hairline) solid var(--desktop-edge); }
+.statusbar .sb-dirty { color: var(--warning); }
+.statusbar .sb-encoding,
+.statusbar .sb-version { color: var(--text-muted); }
+.statusbar .sb-git {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: min(176px, 24%);
+  padding: 2px var(--sp-1);
+  border: 0;
   border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 .statusbar .sb-git:hover { background: var(--surface-hover); color: var(--text-primary); }
-.statusbar .sb-git.active { color: var(--accent); }
+.statusbar .sb-git[aria-pressed="true"] { color: var(--accent); }
 .sb-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; corner-shape: round; background: var(--text-muted); }
 .sb-dot.online { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
 
@@ -593,6 +491,10 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
   padding: var(--desktop-panel-inset);
   --wb-left-tracks: ;
   --wb-right-tracks: ;
+  --wb-project-toggle-w: 64px;
+}
+.desktop-workbench:is([data-mode="compact"], [data-left="collapsed"]) > .wb-editor .tabbar-row {
+  margin-inline-start: calc(var(--wb-project-toggle-w) + var(--sp-2));
 }
 .desktop-workbench:not([data-mode="compact"])[data-left="expanded"] {
   --wb-left-tracks: var(--wb-left) var(--splitter-hit);
@@ -651,17 +553,19 @@ body.ra-low-performance .desktop-workbench > .splitter::after { transition: none
 .wb-project-backdrop { position: absolute; inset: 0; z-index: 11; background: var(--overlay); }
 .wb-project-toggle {
   position: absolute;
-  left: 8px;
-  top: 8px;
+  inset-inline-start: calc(var(--desktop-panel-inset) + var(--sp-1));
+  inset-block-start: calc(var(--desktop-panel-inset) + var(--sp-1));
   z-index: 10;
+  width: var(--wb-project-toggle-w);
   height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px; corner-shape: round;
-  background: var(--desktop-glass-strong);
+  justify-content: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: var(--desktop-hairline) solid var(--desktop-edge);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
   color: var(--text-secondary);
   font: 12px var(--font-ui);
   cursor: pointer;
@@ -729,8 +633,15 @@ body.ra-low-performance .desktop-workbench > .splitter::after { transition: none
 .surface-auth-form { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .surface-auth-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
 .surface-auth-field .input { height: 34px; }
-.surface-auth-status { min-height: 22px; margin-top: 18px; color: var(--text-muted); font-size: 12px; }
+.surface-auth-status { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
+.surface-auth-status:empty { display: none; }
 .surface-auth-error { display: block; margin-bottom: 8px; color: var(--danger); overflow-wrap: anywhere; }
+.surface-auth-links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
+.surface-auth-switch { padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: 13px var(--font-ui); cursor: pointer; }
+.surface-auth-switch:hover { text-decoration: underline; }
+.surface-auth-switch:disabled { opacity: .55; cursor: default; text-decoration: none; }
+.surface-auth-code-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.surface-auth-code-row .input { flex: 1 1 120px; min-width: 0; }
 .surface-auth-settings { display: inline-flex; align-items: center; gap: 6px; margin-top: 22px; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: 12px var(--font-ui); cursor: pointer; }
 .surface-auth-settings:hover { color: var(--text-primary); }
 .surface-missing { text-align: center; }
@@ -827,13 +738,45 @@ html[data-theme="dark"] .btn.primary { --icon-filter: brightness(0); }
 .settings-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .settings-content > .setting-section + .setting-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--divider); }
+:is(.settings-layout-details, .settings-account-diagnostics) { margin-top: 8px; }
+:is(.settings-layout-details, .settings-account-diagnostics) > summary {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+:is(.settings-layout-details, .settings-account-diagnostics) > summary:hover { background: var(--surface-hover); }
+.settings-account { max-width: 720px; }
+.settings-account-card { padding: 16px; border: var(--desktop-hairline) solid var(--desktop-edge); border-radius: var(--radius-lg); background: var(--surface-1); }
+.settings-account-main { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; }
+.settings-account-mark { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-primary); }
+.settings-account-identity { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.settings-account-caption { color: var(--text-muted); font-size: 12px; }
+.settings-account-identity h2 { margin: 3px 0 5px; font: 650 19px/1.35 var(--font-display); color: var(--text-primary); }
+.settings-account-identity p, .settings-account-meta { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.settings-account-meta, .settings-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.settings-account-meta > span { min-width: 0; }
+.settings-account-verification { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.settings-account-verification summary { width: fit-content; cursor: pointer; color: var(--text-primary); font-weight: 600; font-size: 13px; }
+.settings-account-verification form { display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+.settings-account-diagnostics > p { margin-inline: 9px; overflow-wrap: anywhere; }
+.setting-row > .settings-layout-value { flex: 0 0 48px; text-align: right; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .project-empty-state { min-height: 0; overflow-y: auto; justify-content: flex-start; padding: 12px; }
 .project-empty-state > * { flex-shrink: 0; }
 .project-empty-state > img { margin-top: auto; }
-.project-empty-state > .btn { margin-bottom: auto; }
+.project-empty-state > .btn:last-child { margin-bottom: auto; }
 .project-panel-toolbar { height: auto; min-height: 38px; flex-wrap: wrap; row-gap: 6px; padding-block: 6px; }
 .project-panel-toolbar .project-search-wrap { flex: 1 1 100px; }
-.project-panel-toolbar .sort-select { max-width: 100%; }
+.project-panel-toolbar .sort-select {
+  field-sizing: content;
+  max-width: 100%;
+  height: 26px;
+  padding: 2px 3px 2px 6px;
+  font-size: 12px;
+}
 .project-panel-toolbar > img { flex-shrink: 0; }
 .project-tools-popover { position: fixed; right: auto; z-index: 160; width: 240px; min-width: 0; overflow-y: auto; transform-origin: top left; }
 .project-tools-popover button { flex-shrink: 0; }
@@ -871,30 +814,31 @@ body.ra-reduced-motion *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .surface-layer,
-  .desktop-rail-button,
-  .desktop-rail-account,
-  .desktop-rail-tooltip { transition: none; }
+  .surface-layer { transition: none; }
 }
 
 @media (max-width: 900px) {
-  :root { --desktop-rail-w: 52px; }
-  .desktop-rail { padding-inline: 4px; }
-  .desktop-rail-brand { width: 34px; height: 34px; }
-  .desktop-rail-button, .desktop-rail-account { width: 36px; height: 36px; border-radius: 10px; }
-  .titlebar-search { width: min(300px, 38vw); margin-left: 8px; }
   .settings-page-header { padding: 22px 22px 18px; }
   .settings-page-body .settings-nav { flex-basis: 164px; }
   .settings-page-body .settings-content { padding: 18px 22px 32px; }
 }
 
+@media (max-height: 380px) {
+  .desktop-rail { overflow-y: auto; }
+  .desktop-rail-nav,
+  .desktop-rail-actions { flex-shrink: 0; }
+}
+
 @media (max-width: 640px) {
-  .desktop-shell { grid-template-columns: 48px minmax(0, 1fr); }
-  .desktop-rail-tooltip { display: none; }
-  .titlebar { padding-left: 10px; padding-right: 104px; }
-  .statusbar { gap: 8px; padding-inline: 8px; font-size: 12px; }
-  .statusbar .sb-left { display: none; }
-  .statusbar .sb-connection { margin-left: auto; }
+  :root { --desktop-rail-w: 68px; }
+  .titlebar { grid-template-columns: max-content minmax(0, 1fr) max-content; padding-inline: var(--sp-2); }
+  .titlebar-app,
+  .titlebar-search kbd { display: none; }
+  .window-controls button { width: var(--ctrl-h); }
+  .statusbar { gap: var(--sp-2); padding-inline: var(--sp-2); }
+  .statusbar > :not(.sb-meta) + .sb-meta { padding-inline-start: var(--sp-2); }
+  .statusbar .sb-encoding,
+  .statusbar .sb-version { display: none; }
   .settings-page-header { position: relative; padding: 20px 18px 16px; padding-right: 58px; }
   .settings-page-actions { position: absolute; top: 16px; right: 12px; }
   .settings-session-badge { display: none; }

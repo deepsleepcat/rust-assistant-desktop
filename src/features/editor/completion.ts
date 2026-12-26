@@ -33,6 +33,7 @@ import {
 } from '../../services/codeData'
 import { findSectionOfLine, isUnclosedSection, keyOfLine, collectLocalVariables } from './rustLanguage'
 import { splitTopLevelConfigValue } from '../../services/configSyntax'
+import { joinProjectPath } from '../../utils/projectPath'
 
 /** 补全数据源接口（可注入） */
 export interface CompletionDataSource {
@@ -289,7 +290,7 @@ async function loadThumbnail(relPath: string, projectId?: string): Promise<strin
   const cached = thumbnailCache.get(key)
   if (cached) return cached
   const { getBridge } = await import('../../services/bridge')
-  const url = await getBridge().project.readImageAsDataUrl(project.rootPath, relPath).catch(() => null)
+  const url = await getBridge().project.readImageAsDataUrl(project.rootPath, joinProjectPath(project.rootPath, relPath)).catch(() => null)
   if (url) {
     if (thumbnailCache.size > 200) thumbnailCache.clear()
     thumbnailCache.set(key, url)

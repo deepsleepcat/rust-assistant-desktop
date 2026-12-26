@@ -124,6 +124,7 @@ const api: BridgeApi = {
   },
   mod: {
     create: (rootPath: string, params: unknown) => ipcRenderer.invoke('mod:create', rootPath, params),
+    createProject: (params) => ipcRenderer.invoke('mod:createProject', params),
     chooseMusic: () => ipcRenderer.invoke('mod:chooseMusic'),
     import: (kind: 'archive' | 'folder') => ipcRenderer.invoke('mod:import', kind),
     discardImport: (rootPath: string) => ipcRenderer.invoke('mod:discardImport', rootPath),

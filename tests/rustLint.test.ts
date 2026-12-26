@@ -1,6 +1,39 @@
+import { setDiagnostics } from '@codemirror/lint'
+import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
+import { readEditorDiagnosticCounts, readEditorProblemGroups } from '../src/features/editor/EditorMirror'
 import { lintIniText, semanticInputContent, stripInlineComment, validateValue } from '../src/features/editor/rustLint'
 import type { ValueTypeInfo } from '../src/services/codeData'
+
+it('编辑器按级别计数，同一位置的多条问题各算一条，检查清空后归零', () => {
+  const state = EditorState.create({ doc: '[core]' })
+  const reported = state.update(setDiagnostics(state, [
+    { from: 0, to: 6, severity: 'error', message: '错误' },
+    { from: 0, to: 6, severity: 'warning', message: '警告' },
+    { from: 2, to: 4, severity: 'info', message: '说明' },
+    { from: 0, to: 6, severity: 'hint', message: '提示' },
+  ])).state
+  expect(readEditorDiagnosticCounts(reported)).toEqual({ error: 1, warning: 1, other: 2 })
+  expect(readEditorDiagnosticCounts(reported.update(setDiagnostics(reported, [])).state)).toEqual({ error: 0, warning: 0, other: 0 })
+})
+
+it('问题按当前行归组，保留重叠提示及各自的定位范围', () => {
+  const state = EditorState.create({ doc: 'abcd\nwxyz' })
+  const reported = state.update(setDiagnostics(state, [
+    { from: 6, to: 8, severity: 'warning', message: '下一行' },
+    { from: 2, to: 3, severity: 'error', message: '只选第三个字符' },
+    { from: 0, to: 4, severity: 'warning', message: '第一行整行' },
+  ])).state
+  const shifted = reported.update({ changes: { from: 0, insert: '# intro\n' } }).state
+  expect(readEditorProblemGroups(shifted)).toEqual([
+    { line: 2, problems: [
+      { from: 8, to: 12, severity: 'warning', message: '第一行整行' },
+      { from: 10, to: 11, severity: 'error', message: '只选第三个字符' },
+    ] },
+    { line: 3, problems: [{ from: 14, to: 16, severity: 'warning', message: '下一行' }] },
+  ])
+  expect(readEditorProblemGroups(shifted.update(setDiagnostics(shifted, [])).state)).toEqual([])
+})
 
 /** 测试用最小数据源 */
 const TYPE_RULES: Record<string, ValueTypeInfo> = {
@@ -75,9 +108,10 @@ describe('值合法性检查（validateValue）', () => {
     expect(validateValue('movementType', 'FLY', data)).not.toBeNull()
   })
 
-  it('值中的井号保留并参与校验（只有整行井号注释才是注释）', () => {
-    expect(validateValue('movementType', 'LAND     # NONE/LAND/BUILDING/AIR...', data)).not.toBeNull()
-    expect(validateValue('maxHp', '100   # 血量上限', data)).not.toBeNull()
+  it('值里的 # 不当注释，数值和枚举仍须是完整合法值', () => {
+    expect(validateValue('movementType', 'LAND # 尾部文字', data)).not.toBeNull()
+    expect(validateValue('maxHp', '100 # 血量上限', data)).not.toBeNull()
+    expect(validateValue('color', '#FFccCCEE', data)).toBeNull()
   })
 
   it('变量引用 ${...} 放行', () => {
@@ -150,6 +184,14 @@ describe('stripInlineComment', () => {
 })
 
 describe('整篇文档诊断（lintIniText）', () => {
+  it('缺失三引号结尾时定位 CRLF 文本的起始引号', () => {
+    const content = '[core]\r\nname = scout\r\ndescription: """\r\nimage: example.png\r\n'
+    const start = content.indexOf('"""')
+    expect(lintIniText(content, data)).toEqual([
+      { severity: 'error', message: expect.stringContaining('缺少结尾'), from: start, to: start + 3 },
+    ])
+  })
+
   it('合法的单位文件无诊断', () => {
     const content = `[core]
 name: 测试单位
