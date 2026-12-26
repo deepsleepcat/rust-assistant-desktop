@@ -1,148 +1,145 @@
-/**
- * 设置 → 社区：服务器连接测试、账号密码登录、邮箱认证、退出。
- * 从 SettingsModal 拆出（M39 巨型函数治理）；认证状态来自工作区 store 的 communityAuth。
- */
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AppIcon } from '../../../components/AppIcon'
+import { CommunityAuthForm, type CommunityAuthMode } from '../../../components/desktop/SurfaceAuthGate'
+import { Modal } from '../../../components/Modal'
 import { useWorkspaceStore } from '../../../stores/workspace'
 import { createCommunityApi } from '../../../services/communityApi'
 
+type AccountFeedback = { text: string; error?: boolean }
+
 export function CommunitySettingsTab() {
-  const settings = useWorkspaceStore((s) => s.settings)
-  const communityAuth = useWorkspaceStore((s) => s.communityAuth)
-  const loginCommunity = useWorkspaceStore((s) => s.loginCommunity)
-  const logoutCommunity = useWorkspaceStore((s) => s.logoutCommunity)
-  const [communityCheck, setCommunityCheck] = useState<string | null>(null)
-  const [communityChecking, setCommunityChecking] = useState(false)
-  const communityUser = communityAuth.user
-  const signedIn = communityAuth.status === 'signed_in'
-  const accountStatus = signedIn ? communityUser?.display_name || communityUser?.username || '已登录'
-    : communityAuth.status === 'loading' ? '正在登录'
-    : communityAuth.status === 'checking' ? '正在检查会话'
-    : communityAuth.status === 'error' ? '会话检查失败' : '未登录'
-  const [communityUsername, setCommunityUsername] = useState('')
-  const [communityPassword, setCommunityPassword] = useState('')
-  const [communityEmail, setCommunityEmail] = useState('')
-  const [communityVerificationCode, setCommunityVerificationCode] = useState('')
-  const [communityVerificationBusy, setCommunityVerificationBusy] = useState(false)
-  const [communityBindingBusy, setCommunityBindingBusy] = useState(false)
+  const endpoint = useWorkspaceStore((s) => s.settings.ai.communityEndpoint)
+  const auth = useWorkspaceStore((s) => s.communityAuth)
+  const logout = useWorkspaceStore((s) => s.logoutCommunity)
+  const [intent, setIntent] = useState<'login' | 'switch' | null>(null)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [checkingConnection, setCheckingConnection] = useState(false)
+  const [diagnostic, setDiagnostic] = useState<AccountFeedback | null>(null)
+  const checkingSession = auth.status === 'checking'
+  const submitting = auth.status === 'loading'
+  const signedIn = auth.status === 'signed_in' || (submitting && intent === 'switch')
+  const user = signedIn ? auth.user : null
+  const name = user?.display_name?.trim() || user?.username || '已登录'
+  const title = signedIn ? name : checkingSession ? '正在检查登录状态' : auth.status === 'offline' ? '正在离线使用' : '尚未登录'
 
-  // 社区页签错误直接派生显示（communityCheck 为操作反馈，communityAuth.error 为认证错误）
-  const communityError = communityCheck ?? (communityAuth.status === 'error' ? communityAuth.error : null)
-
-  const requestCommunityVerification = async () => {
-    setCommunityVerificationBusy(true)
-    setCommunityCheck(null)
+  const checkConnection = async () => {
+    setCheckingConnection(true)
+    setDiagnostic(null)
     try {
-      await createCommunityApi(settings.ai.communityEndpoint).requestVerification(communityEmail.trim())
-      setCommunityCheck('✓ 验证码已发送，请查收邮箱')
-    } catch (err) {
-      setCommunityCheck(`✗ ${err instanceof Error ? err.message : String(err)}`)
+      const result = await createCommunityApi(endpoint).health()
+      setDiagnostic({ text: result.version ? `服务器在线 · ${result.version}` : '服务器在线' })
+    } catch (error) {
+      setDiagnostic({ text: error instanceof Error ? error.message : String(error), error: true })
     } finally {
-      setCommunityVerificationBusy(false)
-    }
-  }
-
-  const bindCommunityEmail = async () => {
-    if (communityAuth.status !== 'signed_in') return
-    setCommunityBindingBusy(true)
-    setCommunityCheck(null)
-    const accountId = communityUser?.id
-    try {
-      const user = await createCommunityApi(settings.ai.communityEndpoint).bindEmail(communityEmail.trim(), communityVerificationCode.trim())
-      const current = useWorkspaceStore.getState().communityAuth
-      if (current.status !== 'signed_in' || current.user?.id !== accountId) return
-      useWorkspaceStore.setState({ communityAuth: { status: 'signed_in', user, error: null } })
-      setCommunityVerificationCode('')
-      setCommunityCheck('✓ 邮箱认证完成')
-    } catch (err) {
-      setCommunityCheck(`✗ ${err instanceof Error ? err.message : String(err)}`)
-    } finally {
-      setCommunityBindingBusy(false)
+      setCheckingConnection(false)
     }
   }
 
   return (
-    <div className="setting-section">
-      <div className="setting-title">云仓库账号</div>
-      <div className="setting-row">
-        <span className="label">账号状态</span>
-        <span role="status">{accountStatus}</span>
-        {!signedIn && <span className="desc">本地编辑可用</span>}
+    <section className="settings-account" aria-label="云仓库账号">
+      <div className="settings-account-card">
+        <div className="settings-account-main">
+          <div className="settings-account-mark" aria-hidden="true"><AppIcon name="user" size={22} /></div>
+          <div className="settings-account-identity">
+            <span className="settings-account-caption">云仓库账号</span>
+            <h2>{title}</h2>
+            {signedIn ? (
+              <div className="settings-account-meta">
+                {user?.username && user.username !== name && <span>@{user.username}</span>}
+                <span className={`badge${user?.email_verified === true ? ' ok' : user?.email_verified === false ? ' warn' : ''}`}>
+                  {user?.email_verified === true ? '邮箱已认证' : user?.email_verified === false ? '邮箱未认证' : '邮箱认证状态未知'}
+                </span>
+                {user?.email && <span>{user.email}</span>}
+              </div>
+            ) : <p>登录后可使用云仓库和仪表盘，本地编辑不需要账号。</p>}
+          </div>
+          <div className="settings-account-actions">
+            <button type="button" className={signedIn ? 'btn' : 'btn primary'} disabled={checkingSession || submitting || loggingOut} onClick={() => setIntent(signedIn ? 'switch' : 'login')}>
+              {signedIn ? '切换账号' : '登录云仓库'}
+            </button>
+            {signedIn && <button type="button" className="btn" disabled={submitting || loggingOut} onClick={() => {
+              setLoggingOut(true)
+              void logout().finally(() => setLoggingOut(false))
+            }}>{loggingOut ? '正在退出…' : '退出登录'}</button>}
+          </div>
+        </div>
+        {auth.status === 'error' && !intent && auth.error && <p className="setting-error" role="alert">{auth.error}</p>}
+        {user?.email_verified === false && <AccountEmailVerification key={user.id} accountId={user.id} initialEmail={user.email ?? ''} endpoint={endpoint} />}
       </div>
-      <div className="setting-row">
-        <span className="label">服务器连接</span>
-        <button
-          className="btn"
-          disabled={communityChecking}
-          onClick={async () => {
-            setCommunityChecking(true)
-            setCommunityCheck(null)
-            try {
-              const result = await createCommunityApi(settings.ai.communityEndpoint).health()
-              setCommunityCheck(`✓ 在线，${result.version ?? '未知版本'}`)
-            } catch (err) {
-              setCommunityCheck(`✗ ${err instanceof Error ? err.message : String(err)}`)
-            } finally {
-              setCommunityChecking(false)
-            }
-          }}
-        >
-          {communityChecking ? '测试中…' : '测试连接'}
-        </button>
-        {communityError && <span style={{ fontSize: 12, color: communityError.startsWith('✓') ? 'var(--text-secondary)' : 'var(--danger)' }}>{communityError}</span>}
-      </div>
-      <div className="setting-row community-auth-row">
-        <span className="label">
-          账号密码登录
-          <div className="desc">密码仅用于本次登录，不会保存；会话凭据由系统安全存储加密保管。</div>
-        </span>
-        <input
-          aria-label="云仓库用户名"
-          value={communityUsername}
-          onChange={(e) => setCommunityUsername(e.target.value)}
-          placeholder="用户名"
-          autoComplete="username"
-          maxLength={64}
-          style={{ width: 150 }}
-        />
-        <input
-          aria-label="云仓库密码"
-          type="password"
-          value={communityPassword}
-          onChange={(e) => setCommunityPassword(e.target.value)}
-          placeholder="密码"
-          autoComplete="current-password"
-          style={{ width: 150 }}
-        />
-        <button
-          className="btn primary"
-          disabled={communityAuth.status === 'loading' || communityAuth.status === 'checking' || !communityUsername.trim() || !communityPassword}
-          onClick={() => void loginCommunity(communityUsername, communityPassword)}
-        >
-          {signedIn ? '重新登录 / 切换账号' : communityAuth.status === 'loading' ? '登录中…' : '登录云仓库'}
-        </button>
-        {communityAuth.status === 'error' && <span className="setting-error-inline">{communityAuth.error}</span>}
-      </div>
-      {communityUser && <div className="local-note">当前账号：{communityUser.display_name ?? communityUser.username}，会话已安全保存在本机</div>}
-      <div className="setting-row">
-        <span className="label">邮箱绑定与认证</span>
-        <span className="desc">{!signedIn ? '登录后可绑定邮箱并完成认证'
-          : communityUser?.email_verified === true ? `${communityUser.email ? `${communityUser.email}，` : ''}已认证`
-          : communityUser?.email_verified === false ? '邮箱未认证' : '暂未获取邮箱认证状态'}</span>
-      </div>
-      {communityUser && communityUser.email_verified === false && <div className="setting-row community-auth-row">
-        <span className="label">
-          完成邮箱认证
-          <div className="desc">服务器要求邮箱认证时，认证后才能管理云仓库（保存设置、发布版本等）</div>
-        </span>
-        <input aria-label="认证邮箱" type="email" value={communityEmail} onChange={(e) => setCommunityEmail(e.target.value)} placeholder="邮箱" style={{ width: 180 }} />
-        <input aria-label="认证邮箱验证码" value={communityVerificationCode} onChange={(e) => setCommunityVerificationCode(e.target.value)} placeholder="邮箱验证码" style={{ width: 140 }} />
-        <button className="btn" disabled={communityVerificationBusy || !communityEmail.trim()} onClick={() => void requestCommunityVerification()}>{communityVerificationBusy ? '发送中…' : '发送验证码'}</button>
-        <button className="btn primary" disabled={communityBindingBusy || !communityEmail.trim() || !communityVerificationCode.trim()} onClick={() => void bindCommunityEmail()}>{communityBindingBusy ? '认证中…' : '完成认证'}</button>
-      </div>}
-      {communityAuth.status === 'signed_in' && <div className="setting-row"><span className="label">退出云仓库账号</span><button className="btn" onClick={() => {
-        void logoutCommunity().then(() => setCommunityCheck('已退出云仓库账号'))
-      }}>退出登录</button></div>}
-    </div>
+      <details className="settings-account-diagnostics">
+        <summary>连接诊断</summary>
+        <div className="setting-row">
+          <span className="label">测试云仓库服务器是否可连接</span>
+          <button type="button" className="btn" onClick={() => void checkConnection()} disabled={checkingConnection}>
+            {checkingConnection ? '测试中…' : '测试连接'}
+          </button>
+        </div>
+        {diagnostic && <p className={diagnostic.error ? 'setting-error' : 'setting-muted'} role={diagnostic.error ? 'alert' : 'status'}>{diagnostic.text}</p>}
+      </details>
+      {intent && <AccountLoginDialog switching={intent === 'switch'} submitting={submitting} onClose={() => setIntent(null)} />}
+    </section>
+  )
+}
+
+function AccountLoginDialog({ switching, submitting, onClose }: { switching: boolean; submitting: boolean; onClose: () => void }) {
+  const [mode, setMode] = useState<CommunityAuthMode>('login')
+  const title = mode === 'register' ? '注册云仓库账号' : switching ? '切换云仓库账号' : '登录云仓库'
+  return createPortal(
+    <Modal title={title} onClose={onClose} closeDisabled={submitting}>
+      <CommunityAuthForm mode={mode} onModeChange={setMode} onAuthenticated={onClose} />
+    </Modal>,
+    document.body,
+  )
+}
+
+function AccountEmailVerification({ accountId, initialEmail, endpoint }: { accountId: number; initialEmail: string; endpoint: string }) {
+  const [email, setEmail] = useState(initialEmail)
+  const [code, setCode] = useState('')
+  const [pending, setPending] = useState<'sending' | 'binding' | null>(null)
+  const [feedback, setFeedback] = useState<AccountFeedback | null>(null)
+
+  const verify = async (action: 'sending' | 'binding') => {
+    setPending(action)
+    setFeedback(null)
+    try {
+      const api = createCommunityApi(endpoint)
+      if (action === 'sending') {
+        await api.requestVerification(email.trim())
+        setFeedback({ text: '验证码已发送，请查收邮箱' })
+      } else {
+        const user = await api.bindEmail(email.trim(), code.trim())
+        const current = useWorkspaceStore.getState().communityAuth
+        if (current.status !== 'signed_in' || current.user?.id !== accountId) return
+        useWorkspaceStore.setState({ communityAuth: { status: 'signed_in', user, error: null } })
+        setCode('')
+      }
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : String(error), error: true })
+    } finally {
+      setPending(null)
+    }
+  }
+
+  return (
+    <details className="settings-account-verification">
+      <summary>完成邮箱认证</summary>
+      <p className="setting-muted">认证后可管理云仓库和发布模组版本。</p>
+      <form onSubmit={(event) => { event.preventDefault(); if (!pending && email.trim() && code.trim()) void verify('binding') }}>
+        <label className="surface-auth-field">
+          邮箱地址
+          <input className="input" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={320} required disabled={pending !== null} />
+        </label>
+        <label className="surface-auth-field">
+          邮箱验证码
+          <input className="input" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} maxLength={12} required disabled={pending !== null} />
+        </label>
+        <div className="settings-account-actions">
+          <button type="button" className="btn" onClick={() => void verify('sending')} disabled={pending !== null || !email.trim()}>{pending === 'sending' ? '发送中…' : '发送验证码'}</button>
+          <button type="submit" className="btn primary" disabled={pending !== null || !email.trim() || !code.trim()}>{pending === 'binding' ? '认证中…' : '确认认证'}</button>
+        </div>
+      </form>
+      {feedback && <p className={feedback.error ? 'setting-error' : 'setting-muted'} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    </details>
   )
 }

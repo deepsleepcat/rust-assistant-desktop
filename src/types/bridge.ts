@@ -5,6 +5,30 @@
 import type { AiChatParams, AiCheckResult, AiHistoryMeta, AiProviderInfo, AiSettings, AiStreamEvent } from './ai'
 import type { PluginFile, PluginImportKind, PluginManifest } from '../features/plugins'
 
+export interface CheckLocation {
+  file: string
+  line?: number
+}
+
+export interface ModCheckIssue {
+  file: string
+  level: 'error' | 'warning' | 'info'
+  message: string
+  locations?: CheckLocation[]
+}
+
+export interface GamePreflightIssue {
+  severity: 'error' | 'warning'
+  message: string
+  file?: string
+  locations?: CheckLocation[]
+}
+
+export interface GamePreflightResult {
+  ok: boolean
+  issues: GamePreflightIssue[]
+}
+
 export interface DirEntry {
   name: string
   path: string
@@ -416,7 +440,7 @@ export interface BridgeApi {
       overwrite: boolean,
       requestId?: string,
     ): Promise<{ ok: true; filePath: string; size: number; files: number; skippedLinks: number; overwritten: boolean } | { ok: false; code?: 'EXISTS'; filePath?: string; message: string }>
-    check(rootPath: string): Promise<{ issues: Array<{ file: string; level: 'error' | 'warning' | 'info'; message: string }>; unitCount: number; fileCount: number }>
+    check(rootPath: string): Promise<{ issues: ModCheckIssue[]; unitCount: number; fileCount: number }>
     /** 读取模组自述文件（不存在返回 null） */
     readModInfo(rootPath: string): Promise<{ title: string; description?: string; author?: string; version?: string; thumbnail?: string; minVersion?: string; musicFiles: string[]; musicExclusive: boolean; mapsFiles: string[]; mapsExtra: boolean; musicSourceFolder?: string; mapsSourceFolder?: string; updateUrl?: string } | null>
     /** 写回模组自述文件（覆盖式） */
@@ -469,7 +493,7 @@ export interface BridgeApi {
     /** M12：打开已登记的项目根目录（系统文件管理器） */
     openDir(rootPath: string): Promise<{ ok: boolean; message?: string }>
     /** M12：运行前检查清单（mod-info 完整性 + 引用文件存在 + 单位完整性） */
-    preflight(rootPath: string): Promise<{ ok: boolean; issues: Array<{ severity: 'error' | 'warning'; message: string; file?: string }> }>
+    preflight(rootPath: string): Promise<GamePreflightResult>
     /** M22：读游戏资产图片为 data URL（单位预览的官方贴图；路径限制在游戏目录内） */
     readAssetImage(gamePath: string, relPath: string): Promise<string>
   }

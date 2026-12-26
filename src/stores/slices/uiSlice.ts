@@ -4,7 +4,7 @@
  * 「定位到文件行」跳转请求。全部是纯 set/get 操作，无外部依赖。
  */
 import type { StoreApi } from 'zustand'
-import type { ConfirmRequest, EditorPosition, NonSettingsSurface, SettingsTab, WorkspaceStore, WorkspaceSurface } from '../types'
+import type { ConfirmRequest, EditorPosition, NonSettingsSurface, SettingsTab, WorkspaceStore, WorkspaceStoreState, WorkspaceSurface } from '../types'
 
 export function createUiSlice() {
   return (set: StoreApi<WorkspaceStore>['setState'], get: () => WorkspaceStore) => ({
@@ -126,7 +126,7 @@ export function createUiSlice() {
     },
 
     /** M5：模组工具弹窗开关 */
-    setModDialog(kind: 'createMod' | 'createUnit' | 'check' | 'optimize' | 'pack' | 'globalOp' | 'import' | 'translationRepair' | null) {
+    setModDialog(kind: WorkspaceStoreState['modDialog']) {
       // 优化弹窗：每次打开都清掉旧扫描结果，由弹窗重新扫描（避免显示过期列表）
       if (kind === 'optimize') set({ optimizeItems: null, optimizeError: null })
       if (kind === 'translationRepair') set({ translationRepairItems: null, translationRepairError: null })

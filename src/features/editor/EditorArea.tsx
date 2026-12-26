@@ -403,7 +403,7 @@ function EditorPane({
   // 重复触发；② 外部跳转执行后回弹到大纲位置；③ 大纲跳转误消费未执行的待跳文件
   const editorJump = useWorkspaceStore((s) => s.editorJump)
   const consumeEditorJump = useWorkspaceStore((s) => s.consumeEditorJump)
-  const jumpTo = useMemo(() => {
+  const jumpTo = useMemo<{ line: number; seq: number; external?: boolean } | null>(() => {
     // 路径归一化比较：外部跳转（质检清单/关系图）传的是 joinProjectPath 混合分隔符路径，
     // 标签路径是树打开的全反斜杠绝对路径——严格 === 会永不命中（点击「定位」无反应）
     if (editorJump && tab && normPath(editorJump.path) === normPath(tab.path)) {
@@ -414,6 +414,7 @@ function EditorPane({
   const handleJumpDone = (executed: { line: number; seq: number; external?: boolean }) => {
     if (!executed.external) return
     consumeEditorJump()
+    setFormMode(false)
     // 外部跳转已消费：清掉本地大纲跳转（否则 memo 回落后旧大纲请求会再跳一次）
     setJumpRequest(null)
   }
@@ -426,7 +427,7 @@ function EditorPane({
   const tabContent = tab?.content ?? ''
   const sections = useMemo(() => scanSections(tabContent), [tabContent])
   const showMapViewer = tab && project && isMapFile(tab.path) && !mapEditMode
-  const showUnitForm = formMode && project && isUnitFile(tabContent)
+  const showUnitForm = formMode && !jumpTo?.external && project && isUnitFile(tabContent)
   const currentSectionLine = useWorkspaceStore((s) =>
     outlineCollapsed || showMapViewer || showUnitForm ? undefined : sectionAtLine(sections, s.editorPos.line)?.line,
   )

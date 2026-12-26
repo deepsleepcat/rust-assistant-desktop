@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { parseConfigIni } from '../src/services/configSyntax'
 import { assertNoLinkEscape } from './paths'
 import { exists, resolveInside } from './modShared'
 
@@ -81,7 +82,8 @@ export function buildModInfo(params: CreateModParams): string {
 export function buildUnitSkeleton(name: string, displayName?: string): string {
   const label = displayName && displayName.trim() ? displayName.trim() : name
   return `[core]
-name: ${label}        # 单位名，全模组唯一！引用它就用这个名字
+# 单位名，全模组唯一！引用它就用这个名字
+name: ${label}
 maxHp: 100
 mass: 1
 price: 100
@@ -101,39 +103,24 @@ life: 5
 speed: 200
 
 [movement]
-movementType: LAND     # NONE/LAND/BUILDING/AIR/WATER/HOVER/OVER_CLIFF...
+# NONE/LAND/BUILDING/AIR/WATER/HOVER/OVER_CLIFF...
+movementType: LAND
 moveSpeed: 50
 `
 }
 
 export interface IniSection {
   name: string
-  keys: Array<{ key: string; value: string }>
+  line: number
+  keys: Array<{ key: string; value: string; line: number }>
 }
 
 export function parseIniSections(content: string): IniSection[] {
-  const sections: IniSection[] = []
-  let current: IniSection | null = null
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, '').trim()
-    if (!line) continue
-    const sectionMatch = line.match(/^\[(.+)\]$/)
-    if (sectionMatch) {
-      // 节名统一小写：链式检查/单位判定/规则匹配全部大小写不敏感（[CORE]/[Core] 都能识别）
-      current = { name: sectionMatch[1].toLowerCase(), keys: [] }
-      sections.push(current)
-      continue
-    }
-    const keyMatch = line.match(/^([^:]+):\s*(.*)$/)
-    if (keyMatch && current) {
-      current.keys.push({ key: keyMatch[1].trim(), value: keyMatch[2].trim() })
-    }
-  }
-  return sections
+  return parseConfigIni(content).sections.map(({ lower, startLine, kvs }) => ({ name: lower, line: startLine, keys: kvs }))
 }
 
 /** 提取节内的键值表 */
-export function keyMap(section: IniSection): Map<string, string> {
+export function keyMap(section: { keys: ReadonlyArray<{ key: string; value: string }> }): Map<string, string> {
   return new Map(section.keys.map((k) => [k.key, k.value]))
 }
 
@@ -167,9 +154,9 @@ export interface ModInfoData {
  * - 节名大小写不敏感（[Mod]/[MUSIC] 都能读）；
  * - 值内的字面 \n 还原为换行（description 写入时转义过）。
  */
-function parseModInfoSections(content: string): IniSection[] {
-  const sections: IniSection[] = []
-  let current: IniSection | null = null
+function parseModInfoSections(content: string) {
+  const sections: Array<{ name: string; keys: Array<{ key: string; value: string }> }> = []
+  let current: (typeof sections)[number] | null = null
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (!line) continue

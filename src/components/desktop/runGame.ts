@@ -9,7 +9,7 @@ let gameActionInFlight = false
  * It deliberately uses the existing bridge validation and preflight path instead
  * of duplicating filesystem checks in the renderer. A failed preflight remains
  * visible through the normal confirm surface so the user can choose whether to
- * continue or open the game settings.
+ * continue or review the check results.
  */
 export async function runGameAction(): Promise<void> {
   if (gameActionInFlight) return
@@ -29,26 +29,20 @@ export async function runGameAction(): Promise<void> {
     const project = store.projects.find((item) => item.id === store.activeProjectId) ?? null
     if (project) {
       const preflight = await bridge.game.preflight(project.rootPath)
+      if (useWorkspaceStore.getState().activeProjectId !== project.id) return
       const errors = preflight.issues.filter((item) => item.severity === 'error').length
-      const warnings = preflight.issues.filter((item) => item.severity === 'warning').length
-      store.updateSettings({
-        gameLastCheck: {
-          at: Date.now(),
-          ok: preflight.ok,
-          message: preflight.issues.length === 0 ? '检查通过' : `${errors} 个错误，${warnings} 个警告`,
-        },
-      })
+      const warnings = preflight.issues.length - errors
 
       if (!preflight.ok) {
         store.requestConfirm({
           title: '运行前检查未通过',
           message: `当前模组有 ${errors} 个错误${warnings > 0 ? `、${warnings} 个警告` : ''}。仍要启动游戏吗？`,
           confirmText: '仍要启动',
-          cancelText: '打开游戏设置',
+          cancelText: '查看检查结果',
           onConfirm: () => {
             void launchDetectedGame(detected.gamePath!)
           },
-          onCancel: () => store.openSettings('game'),
+          onCancel: () => store.showGamePreflight(project.id, preflight),
         })
         return
       }

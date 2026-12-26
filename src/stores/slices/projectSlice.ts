@@ -10,7 +10,7 @@
 import type { StoreApi } from 'zustand'
 import type { ProjectInfo } from '../../types/domain'
 import type { ModCreateInput, ModImportKind } from '../../types/bridge'
-import type { WorkspaceStore } from '../types'
+import type { GameModImportSource, WorkspaceStore } from '../types'
 import { sanitizeSettings } from '../../utils/settings'
 import { resetProjectWorkspaceState, type ProjectSliceDeps } from './projectShared'
 import { createTreeActions } from './projectTreeSlice'
@@ -55,6 +55,7 @@ function createProjectActions(ctx: {
   activeProject: () => ProjectInfo | null
 }) {
   const { set, get, deps, historyByTab } = ctx
+  let gameImportInFlight = false
   return {
     async openProject() {
       const opened = await deps.bridge.project.openFolderDialog()
@@ -80,7 +81,6 @@ function createProjectActions(ctx: {
       })
     },
 
-    /** 打开应用内导入类型选择框；实际磁盘选择由 startModImport 在用户选定来源后执行。 */
     async startModCreate(params: ModCreateInput) {
       let created = false
       const switched = await get().confirmDirtySwitch(async () => {
@@ -108,7 +108,9 @@ function createProjectActions(ctx: {
       return switched && created
     },
 
+    /** 打开应用内导入类型选择框；实际磁盘选择由 startModImport 在用户选定来源后执行。 */
     async importModProject() {
+      if (gameImportInFlight) { get().notify('正在导入游戏模组，请稍候'); return }
       set({ modDialog: 'import' })
     },
 
@@ -166,6 +168,35 @@ function createProjectActions(ctx: {
         }
       } catch (err) {
         get().notify(`导入模组失败：${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
+
+    async startGameModImport(source: GameModImportSource) {
+      if (gameImportInFlight) return
+      gameImportInFlight = true
+      try {
+        const target = await deps.bridge.project.openFolderDialog()
+        if (!target) return
+        if ('fileName' in source) {
+          const result = await deps.bridge.game.importMod(source.gamePath, source.fileName, target.rootPath)
+          const name = source.fileName.replace(/\.rwmod$/i, '')
+          const opened = await get().addImportedProject(result.rootPath, name, `已导入游戏模组：${name}（${result.files} 个文件）`)
+          if (opened) get().setActiveSurface('editor')
+          else void deps.bridge.mod.discardImport(result.rootPath).catch(() => undefined)
+        } else {
+          const title = '官方单位示例'
+          const result = await deps.bridge.game.importSample(source.gamePath, target.rootPath, {
+            title,
+            description: `由铁锈工坊从游戏安装目录导入的 ${source.unitCount} 个官方单位（仅供学习参考）`,
+          })
+          if (await get().addImportedProject(result.rootPath, title, `已导入官方单位示例：${result.units} 个单位，${result.files} 个文件`)) {
+            get().setActiveSurface('editor')
+          }
+        }
+      } catch (err) {
+        get().notify(`导入失败：${err instanceof Error ? err.message : String(err)}`)
+      } finally {
+        gameImportInFlight = false
       }
     },
 
@@ -262,6 +293,7 @@ function createProjectActions(ctx: {
         // M32：移除项目时清空其检查/优化/报告弹窗与结果（树已清空，弹窗数据不能残留）；
         // M39：translationRepair 一并清理（原版漏抄，串数据）
         modCheckResult: null,
+        modPreflight: null,
         optimizeItems: null,
         optimizeError: null,
         modDialog: null,

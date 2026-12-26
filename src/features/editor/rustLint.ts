@@ -12,8 +12,7 @@ import { linter } from '@codemirror/lint'
 import type { EditorView } from '@codemirror/view'
 import type { ValueTypeInfo } from '../../services/codeData'
 import { findCodeByCode, findValueType, getAllCodes, getKeyZhToEnDict, getLogicIdentifierZhToEnDict, getValueZhToEnDict, getZhToEnDict, loadCodeData, resolveValueZhToEn, versionNameToNumber, zhToEnKeySegments } from '../../services/codeData'
-import { classifyLine } from './rustLanguage'
-import { findKeyValueSeparator, splitTopLevelConfigValue } from '../../services/configSyntax'
+import { parseConfigIni, splitTopLevelConfigValue, UNCLOSED_MULTILINE_MESSAGE } from '../../services/configSyntax'
 import { runSemanticChecks, semanticIssuesToDiagnostics, type CustomRule } from './semanticChecks'
 import { defaultSemanticCheckerConfig, enabledRuleIds } from './semanticChecks/registry'
 import { loadProjectRuleSets } from './semanticChecks/customRules'
@@ -156,11 +155,6 @@ function validateEnumList(value: string, list: string[] | string, key: string, t
   return null
 }
 
-/** 去掉行内注释（值后面以空格开头 # 的注释部分），颜色值 #000000 不受影响 */
-export function stripInlineComment(value: string): string {
-  return value.replace(/[ \t]+#.*$/, '').trim()
-}
-
 /** 检查单个 key:value 值是否合法（纯函数，供测试）。返回 null 表示合法或无需检查。 */
 export function validateValue(
   key: string,
@@ -173,7 +167,7 @@ export function validateValue(
     valueZhToEn?: (v: string, list?: string | string[]) => string | undefined
   },
 ): string | null {
-  const trimmed = stripInlineComment(value)
+  const trimmed = value.trim()
   if (!trimmed) return null
 
   // 引擎多行字符串起始行（""" 语法，ae.java:879-901）：整行放行
@@ -299,56 +293,18 @@ export function lintIniText(
   },
 ): Array<{ from: number; to: number; message: string; severity: 'error' | 'warning' }> {
   const diagnostics: Array<{ from: number; to: number; message: string; severity: 'error' | 'warning' }> = []
-  const lines = content.split('\n')
-  let lineStart = 0
-  // 单趟遍历维护「当前节」：每行向上重扫是 O(n²)，万行级文件会明显卡顿
-  let section = ''
-  // 引擎多行字符串（""" 语法，ae.java:879-901）状态：串内行是值的一部分，
-  // 不参与节/键值解析（否则描述文本里的「key: value」会被误报）
-  let inString = false
-  const sectionRe = /^\s*\[(.+?)\]\s*(?:#.*)?$/
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const trimmedLine = line.trim()
-    if (inString) {
-      // 串内：任何行（含 # 注释行——引擎串内照样扫描闭合符）出现 """ 即闭合
-      if (trimmedLine.includes('"""')) inString = false
-      lineStart += line.length + 1
-      continue
+  const ini = parseConfigIni(content)
+  if (ini.unclosedMultiline) {
+    const { from, to } = ini.unclosedMultiline
+    diagnostics.push({ from, to, message: UNCLOSED_MULTILINE_MESSAGE, severity: 'error' })
+  }
+  for (const entry of ini.keyValues) {
+    if (entry.section === undefined) {
+      diagnostics.push({ from: entry.from, to: entry.to, message: '此键值行不在任何 [节] 内，游戏会忽略它', severity: 'warning' })
     }
-    // 非注释行出现 """ 即进入多行字符串（引擎：注释行整行跳过，不触发）。
-    // 同一行开闭（key: """text"""）不算进入多行串——第二个 """ 即闭合符
-    if (!trimmedLine.startsWith('#') && trimmedLine.includes('"""')) {
-      const first = trimmedLine.indexOf('"""')
-      if (trimmedLine.indexOf('"""', first + 3) === -1) inString = true
-      lineStart += line.length + 1
-      continue
-    }
-    const classified = classifyLine(line)
-    const sectionMatch = sectionRe.exec(line)
-    if (sectionMatch) section = sectionMatch[1]
-    const currentSection = section
-
-    if (classified.kind === 'keyvalue' && classified.key && classified.value !== undefined) {
-      // 节外代码：不在任何节内的键值行 → 警告
-      if (!currentSection) {
-        diagnostics.push({
-          from: lineStart,
-          to: lineStart + line.length,
-          message: '此键值行不在任何 [节] 内，游戏会忽略它',
-          severity: 'warning',
-        })
-      }
-      // 值合法性
-      const err = validateValue(classified.key, classified.value, data)
-      if (err) {
-        // 定位值起始，与 classifyLine 的 ASCII/中文冒号和等号判定一致。
-        const sep = findKeyValueSeparator(line)
-        const from = lineStart + sep + 1
-        diagnostics.push({ from, to: lineStart + line.length, message: err, severity: 'error' })
-      }
-    }
-    lineStart += line.length + 1
+    if (entry.multiline) continue
+    const err = validateValue(entry.key, entry.value, data)
+    if (err) diagnostics.push({ from: entry.valueFrom, to: entry.to, message: err, severity: 'error' })
   }
   return diagnostics
 }

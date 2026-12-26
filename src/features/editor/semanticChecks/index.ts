@@ -11,25 +11,26 @@
  */
 import type { SemanticCheckContext, SemanticIssue, SemanticCheckOptions } from './types'
 import { ALL_SEMANTIC_CHECKERS, enabledRuleIds } from './registry'
-import { parseIni } from './helpers'
+import { isConfigTrue } from '../../../services/configSyntax'
+import { parseIni, sectionEnName, toEnKey } from './helpers'
 import { runCustomRules } from './customRules'
 
 export type { SemanticChecker, SemanticCheckContext, SemanticIssue, SemanticCheckOptions } from './types'
 export type { CustomRule, CustomRuleSet, ProjectRuleSet, ProjectRuleLoadResult, CustomCheckType } from './customRules'
 export { validateRuleSet, runCustomRules, runCustomRulesOnText, loadProjectRuleSets } from './customRules'
 
-/** 运行启用的语义检查器（ruleIds 缺省 = 全部启用；异常检查器隔离）。
- * dont_load: true 的文件（官方模板/槽位文件标记不加载）跳过全部检查。
- * 解析只做一次，经 ctx.parsed 共享给全部检查器（15 个检查器 × 全文扫描
- * 是 O(16n)，共享后是 O(n) + 各检查器 O(n)）。 */
+/** 运行启用的语义检查器，共享一次解析结果。 */
 export function runSemanticChecks(content: string, options: SemanticCheckOptions = {}): SemanticIssue[] {
   const ruleIds = options.ruleIds ?? enabledRuleIds({})
   const issues: SemanticIssue[] = []
-  // 官方「不加载」标记（模板/槽位文件）：检查结果无意义，整体跳过
-  // （i 标志 + 容忍行尾注释：DONT_LOAD: TRUE #模板 同样命中）
-  if (/^\s*dont_load\s*:\s*(?:true|1|真)\s*(?:[ \t]+#.*)?$/im.test(content)) return issues
-  // 共享解析结果（检查器用 getIni(ctx, content) 取，不再各自重扫全文）
-  const ctx: SemanticCheckContext = { ...options.ctx, parsed: parseIni(content) }
+  const parsed = parseIni(content)
+  const zhToEn = options.ctx?.zhToEn
+  const skip = parsed.sections.reduce<string | undefined>((value, section) => {
+    if (sectionEnName(section, zhToEn) !== 'core' && section.lower !== '核心') return value
+    return section.kvs.reduce((latest, kv) => toEnKey(kv.key, zhToEn).toLowerCase() === 'dont_load' ? kv.value : latest, value)
+  }, undefined)
+  if (isConfigTrue(skip === undefined ? undefined : zhToEn?.(skip) ?? skip)) return issues
+  const ctx: SemanticCheckContext = { ...options.ctx, parsed }
   for (const checker of ALL_SEMANTIC_CHECKERS) {
     if (!ruleIds.has(checker.id)) continue
     try {

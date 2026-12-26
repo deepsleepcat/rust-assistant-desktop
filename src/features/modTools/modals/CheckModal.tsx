@@ -1,52 +1,64 @@
-/**
- * 单位检查结果弹窗（M40 巨型文件拆分：自 ModToolModals.tsx 迁出）。
- */
-import { useEscapeHandler } from '../../../utils/modalStack'
 import { AppIcon } from '../../../components/AppIcon'
+import { Modal } from '../../../components/Modal'
+import { useWorkspaceStore } from '../../../stores/workspace'
+import type { CheckLocation } from '../../../types/bridge'
+import { joinProjectPath } from '../../../utils/projectPath'
 
-export function CheckModal({
-  checkResult,
-  errCount,
-  warnCount,
-  infoCount,
-  onClose,
-}: {
-  checkResult: import('../../../stores/workspace').WorkspaceStore['modCheckResult']
-  errCount: number
-  warnCount: number
-  infoCount: number
+type CheckIssue = { level: 'error' | 'warning' | 'info'; message: string; file?: string; locations?: CheckLocation[] }
+
+export function CheckModal({ title, issues, scanned, pending, failure, onRetry, onClose }: {
+  title: string
+  issues: CheckIssue[]
+  scanned?: string
+  pending?: boolean
+  failure?: string
+  onRetry?: () => void
   onClose: () => void
 }) {
-  useEscapeHandler(onClose)
+  const errors = issues.filter((issue) => issue.level === 'error')
+  const warnings = issues.filter((issue) => issue.level === 'warning')
+  const info = issues.filter((issue) => issue.level === 'info')
+
+  const openLocation = ({ file, line }: CheckLocation) => {
+    const store = useWorkspaceStore.getState()
+    const project = store.projects.find((item) => item.id === store.activeProjectId)
+    if (!project) return
+    const path = joinProjectPath(project.rootPath, file)
+    onClose()
+    if (line) store.jumpToFileLine(path, line)
+    else void store.openFile(path)
+  }
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-card confirm-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">单位检查结果</div>
-        <div className="modal-body mod-check-body">
-          <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--text-secondary)' }}>
-            共扫描 {checkResult?.fileCount ?? 0} 个 ini 文件，识别 {checkResult?.unitCount ?? 0} 个单位。
-            {errCount > 0 && <span style={{ color: 'var(--danger)' }}> 错误 {errCount}</span>}
-            {warnCount > 0 && <span style={{ color: 'var(--warn)' }}> 建议 {warnCount}</span>}
-            {infoCount > 0 && <span> 提示 {infoCount}</span>}
-          </p>
-          {checkResult && checkResult.issues.length === 0 ? (
-            <p className="mod-check-ok"><AppIcon name="check" size={14} /> 未发现问题，单位命名规范良好</p>
-          ) : (
-            <ul className="mod-check-list">
-              {(checkResult?.issues ?? []).map((issue, i) => (
-                <li key={i} className={`mod-check-${issue.level}`}>
-                  <AppIcon name={issue.level === 'error' ? 'cross' : issue.level === 'warning' ? 'warn' : 'info'} size={12} className="tool-icon" />
-                  <code>{issue.file}</code> — {issue.message}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="modal-footer">
-          <button className="btn primary" onClick={onClose}>知道了</button>
-        </div>
+    <Modal title={title} onClose={onClose} footer={<button className="btn primary" onClick={onClose}>关闭</button>}>
+      <div className="mod-check-body">
+        <p className="mod-check-summary">{scanned && `${scanned} · `}只检查已保存的文件</p>
+        {pending ? <p className="mod-check-summary" role="status">正在检查模组…</p>
+          : failure ? <div role="alert" className="setting-error">检查失败：{failure}{onRetry && <button className="btn" onClick={onRetry}>重试</button>}</div>
+            : issues.length === 0 ? <p className="mod-check-ok" role="status"><AppIcon name="check" size={14} /> 未发现问题</p>
+              : <>
+                  <p className="mod-check-summary" role="status">
+                    <span className="mod-check-count-error">{errors.length} 个错误</span> · {warnings.length} 个警告{info.length > 0 && ` · ${info.length} 条提示`}
+                  </p>
+                  <ul className="mod-check-list" aria-label="检查问题">
+                    {[...errors, ...warnings, ...info].map((issue, i) => (
+                      <li key={i} className={`mod-check-${issue.level}`}>
+                        <AppIcon name={issue.level === 'error' ? 'cross' : issue.level === 'warning' ? 'warn' : 'info'} size={14} />
+                        <div className="mod-check-issue">
+                          <p>{issue.message}</p>
+                          {issue.locations?.map((location) => (
+                            <button key={`${location.file}:${location.line ?? ''}`} type="button" className="btn mod-check-location" onClick={() => openLocation(location)} title={location.file}>
+                              <code>{location.file}{location.line ? `:${location.line}` : ''}</code>
+                              <span>{location.line ? '定位' : '打开文件'}</span>
+                            </button>
+                          ))}
+                          {!issue.locations?.length && issue.file && <code>{issue.file}</code>}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>}
       </div>
-    </div>
+    </Modal>
   )
 }

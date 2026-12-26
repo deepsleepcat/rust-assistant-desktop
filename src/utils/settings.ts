@@ -80,8 +80,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   semanticCheckers: defaultSemanticCheckerConfig(),
   /** M11：当前项目目标游戏版本（空 = 跟随最新） */
   targetGameVersion: '',
-  /** M12：上次运行前检查结果（at=0 表示从未检查过） */
-  gameLastCheck: { at: 0, ok: true, message: '' },
   /** M18：知识包数据源（默认未配置——官方数据仓库就绪后在此填写；可加镜像） */
   knowledgeSourceUrl: '',
   knowledgeSources: [],
@@ -150,7 +148,6 @@ export function sanitizeSettings(input: unknown): AppSettings {
     gamePath: typeof raw.gamePath === 'string' ? raw.gamePath.trim() : DEFAULT_SETTINGS.gamePath,
     semanticCheckers: sanitizeCheckerConfig(raw.semanticCheckers),
     targetGameVersion: typeof raw.targetGameVersion === 'string' ? raw.targetGameVersion.trim() : DEFAULT_SETTINGS.targetGameVersion,
-    gameLastCheck: sanitizeLastCheck(raw.gameLastCheck),
     knowledgeSourceUrl:
       typeof raw.knowledgeSourceUrl === 'string' && /^https?:\/\//i.test(raw.knowledgeSourceUrl.trim())
         ? raw.knowledgeSourceUrl.trim().slice(0, 500)
@@ -228,16 +225,4 @@ function migrateModel(model: string): string {
   if (model === 'deepseek-chat') return 'deepseek-v4-flash'
   if (model === 'deepseek-reasoner') return 'deepseek-v4-pro'
   return model
-}
-
-/** 上次运行前检查结果清洗（M12）：损坏/缺字段回退默认；at 上限未来 1 天（防脏时间戳渲染 Invalid Date） */
-function sanitizeLastCheck(input: unknown): AppSettings['gameLastCheck'] {
-  const raw = (input && typeof input === 'object' ? input : {}) as Partial<AppSettings['gameLastCheck']>
-  const now = Date.now()
-  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) ? Math.min(Math.max(raw.at, 0), now + 24 * 3600 * 1000) : 0
-  return {
-    at,
-    ok: typeof raw.ok === 'boolean' ? raw.ok : true,
-    message: typeof raw.message === 'string' ? raw.message.slice(0, 2000) : '',
-  }
 }

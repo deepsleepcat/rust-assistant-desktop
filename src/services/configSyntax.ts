@@ -20,6 +20,105 @@ export function findConfigCommentStart(line: string): number {
   return trimmed.startsWith('#') ? line.length - trimmed.length : -1
 }
 
+export interface ConfigEntry {
+  key: string
+  value: string
+  line: number
+  from: number
+  to: number
+  valueFrom: number
+  section: string | undefined
+  multiline: boolean
+}
+
+export interface ConfigSection {
+  name: string
+  lower: string
+  startLine: number
+  endLine: number
+  kvs: ConfigEntry[]
+}
+
+export interface ConfigIni {
+  lines: string[]
+  sections: ConfigSection[]
+  keyValues: ConfigEntry[]
+  unclosedMultiline?: { line: number; from: number; to: number }
+}
+
+export const UNCLOSED_MULTILINE_MESSAGE = '多行字符串缺少结尾的 """'
+
+export function parseConfigIni(content: string): ConfigIni {
+  const lines = content.split(/\r\n|\r|\n/)
+  const sections: ConfigSection[] = []
+  const keyValues: ConfigEntry[] = []
+  let current: ConfigSection | undefined
+  let offset = 0
+  let pending: { line: number; from: number; to: number; start: number; standalone: boolean; parts: string[] } | undefined
+  for (const [i, raw] of lines.entries()) {
+    const from = offset
+    const to = from + raw.length
+    offset = to + (content.startsWith('\r\n', to) ? 2 : 1)
+    const bom = Number(raw.startsWith('\ufeff'))
+    let text = raw.slice(bom)
+    if (!pending && findConfigCommentStart(text) >= 0) continue
+    const triple = text.indexOf('"""')
+    const multiline = pending !== undefined || triple >= 0
+    let entryLine = i + 1
+    let entryFrom = from
+    if (multiline) {
+      const parts = text.split('"""')
+      const odd = parts.length % 2 === 0
+      const wasOpen = pending !== undefined
+      pending ??= { line: i + 1, from: from + bom + triple, to: from + bom + triple + 3, start: from, standalone: text.trimStart().startsWith('"""'), parts: [] }
+      // The desktop parser concatenates the physical lines without inserting newlines.
+      pending.parts.push(parts.join(''))
+      if (odd !== wasOpen) continue
+      const completed = pending
+      pending = undefined
+      if (completed.standalone) continue
+      entryLine = completed.line
+      entryFrom = completed.start
+      text = completed.parts.join('')
+    }
+    const section = /^\s*\[([^\]]*)\]\s*$/.exec(text)
+    if (section) {
+      if (current) current.endLine = entryLine
+      const name = section[1].trim()
+      current = { name, lower: name.toLowerCase(), startLine: entryLine, endLine: lines.length + 1, kvs: [] }
+      sections.push(current)
+      continue
+    }
+    const separator = findKeyValueSeparator(text)
+    if (separator < 0) continue
+    const key = text.slice(0, separator).trim()
+    if (!key) continue
+    const value = text.slice(separator + 1)
+    const entry: ConfigEntry = {
+      key, value: multiline ? value : value.trim(), line: entryLine, from: entryFrom, to,
+      valueFrom: entryFrom + bom + separator + 1, section: current?.name, multiline,
+    }
+    current?.kvs.push(entry)
+    keyValues.push(entry)
+  }
+  const unclosedMultiline = pending && { line: pending.line, from: pending.from, to: pending.to }
+  return { lines, sections, keyValues, unclosedMultiline }
+}
+
+export function configSetting(sections: readonly ConfigSection[], name: string, key: string): ConfigEntry | undefined {
+  for (let i = sections.length - 1; i >= 0; i--) {
+    const section = sections[i]
+    if (section.lower !== name && !(name === 'core' && section.lower === '核心')) continue
+    for (let j = section.kvs.length - 1; j >= 0; j--) {
+      if (section.kvs[j].key.toLowerCase() === key.toLowerCase()) return section.kvs[j]
+    }
+  }
+}
+
+export function isConfigTrue(value: string | undefined): boolean {
+  return /^(?:true|1)$/i.test(value ?? '')
+}
+
 /** 按顶层逗号分段；括号内逗号（包括中文逗号）属于参数内容。 */
 export function splitTopLevelConfigValue(value: string): string[] {
   const parts: string[] = []

@@ -271,6 +271,75 @@ body.ra-compact .community-account-btn span { display: none; }
 .editor-diagnostic-summary:hover { background: var(--surface-hover); color: var(--text-primary); }
 .editor-diagnostic-summary .diagnostic-error { color: var(--danger); }
 .editor-diagnostic-summary .diagnostic-warning { color: var(--warning); }
+.editor-problem-panel {
+  flex: none;
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-top: .5px solid var(--divider);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: 12px/1.5 var(--font-ui);
+}
+.editor-problem-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-start: var(--sp-2);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.editor-problem-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+.editor-problem-list, .editor-problem-items { margin: 0; padding: 0; list-style: none; }
+.editor-problem-list { max-height: min(180px, 28vh); overflow: auto; overscroll-behavior: contain; }
+.editor-problem-empty { padding: var(--sp-1) var(--sp-2); color: var(--text-muted); }
+.editor-problem-row {
+  display: grid;
+  grid-template-columns: 7em 2.5em minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: baseline;
+  width: 100%;
+  min-height: 26px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.editor-problem-group { grid-template-columns: 7em minmax(0, 1fr) auto; list-style: none; }
+.editor-problem-group::-webkit-details-marker { display: none; }
+.editor-problem-group::after {
+  content: '';
+  justify-self: center;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin-inline: var(--sp-1);
+  border: solid var(--text-secondary);
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+.editor-problem-panel details[open] > summary::after { transform: rotate(45deg); }
+.editor-problem-items .editor-problem-row { grid-template-columns: 2.5em minmax(0, 1fr); padding-inline-start: calc(7em + 2 * var(--sp-2)); }
+.editor-problem-line { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.editor-problem-level { color: var(--text-secondary); white-space: nowrap; }
+.editor-problem-level[data-severity='error'] { color: var(--danger); }
+.editor-problem-level[data-severity='warning'] { color: var(--warning); }
+.editor-problem-row:hover, .editor-problem-close:hover, .editor-diagnostic-summary[aria-expanded='true'] { background: var(--surface-hover); }
+.editor-problem-panel :focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; box-shadow: none; }
 .editor-code .cm-editor .cm-panels-bottom:has(> .cm-panel-lint) {
   border-top: .5px solid var(--divider);
   background: var(--surface-1);
@@ -369,10 +438,6 @@ body.ra-compact .community-account-btn span { display: none; }
 .setting-row .desc { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .setting-row > :not(.label) { flex: 0 1 auto; min-width: 0; }
 .settings-api-row, .settings-control { flex: 1 1 280px; }
-.community-auth-row { align-items: center; }
-.community-auth-row .label { flex: 0 0 100%; min-width: 0; }
-.community-auth-row input { flex: 1 1 120px; max-width: 160px; }
-.community-auth-row .btn { flex: 0 0 auto; }
 .setting-row select, .setting-row input[type="text"], .setting-row input[type="password"], .settings-api-key { max-width: 100%; min-width: 0; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-input); color: var(--text-primary); font: 13px var(--font-ui); }
 .settings-api-key { width: min(260px, 100%); }
 .settings-api-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
@@ -387,7 +452,6 @@ body.ra-compact .community-account-btn span { display: none; }
   .settings-nav > button { width: auto !important; flex: 1 1 92px; }
   .setting-row .label { flex-basis: 100%; min-width: 0; }
 }
-@media (max-width: 680px) { .community-auth-row input { max-width: none; } }
 .seg-group button.active { background: var(--surface-0); color: var(--accent); box-shadow: var(--shadow-sm); font-weight: 600; }
 .bg-preview {
   position: relative;

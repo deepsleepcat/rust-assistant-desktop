@@ -4,7 +4,7 @@
  * - 黑白专业主题，背景透明（配合 has-backdrop 半透明面板）
  * - Ctrl+S 保存回调
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AppIcon } from '../../components/AppIcon'
 import { Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, repositionTooltips, tooltips } from '@codemirror/view'
@@ -18,7 +18,7 @@ import { rustDoubleClickHelp, rustHoverExtension } from './rustHover'
 import { bilingualLabels } from './bilingualLabels'
 import { rustCompletionSource, setCompletionChineseMode, setCompletionTracker } from './completion'
 import { foldGutter, foldKeymap } from '@codemirror/language'
-import { diagnosticCount, forEachDiagnostic, lintGutter, lintKeymap, openLintPanel, setDiagnosticsEffect } from '@codemirror/lint'
+import { diagnosticCount, forEachDiagnostic, lintGutter, lintKeymap, setDiagnosticsEffect, type Diagnostic } from '@codemirror/lint'
 import { colorDecorationExtension } from './colorDecorationsExtension'
 import { rustSectionFolding } from './sectionFolding'
 import { rustLintExtension } from './rustLint'
@@ -195,9 +195,44 @@ export function readEditorDiagnosticCounts(state: EditorState) {
   return counts
 }
 
+type EditorProblem = Pick<Diagnostic, 'from' | 'to' | 'message' | 'severity'>
+
+const problemSeverity = { error: '错误', warning: '警告', info: '提示', hint: '提示' }
+
+export function readEditorProblemGroups(state: EditorState) {
+  const groups = new Map<number, EditorProblem[]>()
+  forEachDiagnostic(state, ({ message, severity }, from, to) => {
+    const line = state.doc.lineAt(from).number
+    const problem = { from, to, message, severity }
+    const group = groups.get(line)
+    if (group) group.push(problem)
+    else groups.set(line, [problem])
+  })
+  return [...groups].sort(([a], [b]) => a - b).map(([line, problems]) => ({
+    line,
+    problems: problems.sort((a, b) => a.from - b.from),
+  }))
+}
+
+function focusFirstProblem(list: HTMLUListElement | null) {
+  (list?.querySelector<HTMLElement>('summary, button') ?? list)?.focus()
+}
+
+function ProblemText({ problem }: { problem: EditorProblem }) {
+  return <>
+    <span className="editor-problem-level" data-severity={problem.severity}>{problemSeverity[problem.severity]}</span>
+    <span>{problem.message}</span>
+  </>
+}
+
 export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo, fontFamily, fontSize, editorColors, chineseMode = false, translationMap, jumpTo, onJumpDone, rootPath, semanticCheckers, targetVersionName, fileName }: EditorMirrorProps) {
   const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readEditorDiagnosticCounts> | null>(null)
+  const [problemState, setProblemState] = useState<EditorState | null>(null)
+  const problemListRef = useRef<HTMLUListElement>(null)
+  const problemPanelId = useId()
   const reportDiagnostics = /\.(ini|template)$/i.test(fileName ?? '')
+  const problemsOpen = reportDiagnostics && problemState !== null
+  const problemGroups = useMemo(() => problemState ? readEditorProblemGroups(problemState) : [], [problemState])
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
@@ -211,6 +246,60 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
   const lintCompartment = useRef(new Compartment())
   const shortcutCompartment = useRef(new Compartment())
   const keyboardShortcuts = useWorkspaceStore((s) => s.settings.keyboardShortcuts)
+
+  useEffect(() => {
+    if (problemsOpen) focusFirstProblem(problemListRef.current)
+  }, [problemsOpen])
+
+  function openProblems(view: EditorView) {
+    setProblemState(view.state)
+    focusFirstProblem(problemListRef.current)
+    return true
+  }
+
+  function closeProblems() {
+    setProblemState(null)
+    viewRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!problemsOpen) return
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setProblemState(null)
+      viewRef.current?.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape, true)
+    return () => window.removeEventListener('keydown', closeOnEscape, true)
+  }, [problemsOpen])
+
+  function jumpToProblem({ from, to }: EditorProblem) {
+    const view = viewRef.current
+    if (!view || view.state.doc !== problemState?.doc) return
+    view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true })
+  }
+
+  function handleProblemKeys(event: globalThis.KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeProblems()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const list = problemListRef.current
+    if (!list?.contains(event.target as Node)) return
+    const rows = [...list.querySelectorAll<HTMLElement>('summary, button')]
+      .filter((row) => row.tagName === 'SUMMARY' || !row.parentElement?.closest('details:not([open])'))
+    if (!rows.length) return
+    event.preventDefault()
+    const current = rows.indexOf(event.target as HTMLElement)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
+      : event.key === 'ArrowDown' ? Math.min(current + 1, rows.length - 1) : Math.max(current - 1, 0)
+    rows[next].focus()
+  }
 
   useEffect(() => {
     onChangeRef.current = onChange
@@ -308,7 +397,9 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
           ...defaultKeymap,
           ...remainingSearchKeymap,
           ...foldKeymap,
-          ...lintKeymap,
+          ...lintKeymap.map((binding) => reportDiagnostics && binding.key === 'Mod-Shift-m'
+            ? { ...binding, run: openProblems }
+            : binding),
           indentWithTab,
         ]),
         EditorView.updateListener.of((update) => {
@@ -320,12 +411,13 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
             const line = update.state.doc.lineAt(pos)
             onCursorRef.current(line.number, pos - line.from + 1)
           }
-          if (reportDiagnostics && (
-            update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect))) ||
-            (update.docChanged && diagnosticCount(update.startState) !== diagnosticCount(update.state))
-          )) {
-            const counts = readEditorDiagnosticCounts(update.state)
-            setDiagnostics((previous) => previous?.error === counts.error && previous.warning === counts.warning && previous.other === counts.other ? previous : counts)
+          if (reportDiagnostics) {
+            const checked = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect)))
+            if (checked || (update.docChanged && diagnosticCount(update.startState) !== diagnosticCount(update.state))) {
+              const counts = readEditorDiagnosticCounts(update.state)
+              setDiagnostics((previous) => previous?.error === counts.error && previous.warning === counts.warning && previous.other === counts.other ? previous : counts)
+            }
+            if (checked || update.docChanged) setProblemState((previous) => previous && update.state)
           }
         }),
         editorTheme,
@@ -472,14 +564,61 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
           } as React.CSSProperties
         }
       />
+      {problemsOpen && (
+        <section id={problemPanelId} className="editor-problem-panel" aria-label="当前文件的问题" onKeyDown={(event) => handleProblemKeys(event.nativeEvent)}>
+          <div className="editor-problem-heading">
+            <span>当前文件的问题</span>
+            <button type="button" className="editor-problem-close" aria-label="关闭问题列表" title="关闭问题列表 (Esc)" onClick={closeProblems}>
+              <AppIcon name="close" size={12} />
+            </button>
+          </div>
+          <ul className="editor-problem-list" ref={problemListRef} tabIndex={-1} aria-label="按行排列的问题">
+            {problemGroups.length === 0 && <li className="editor-problem-empty">{diagnostics ? '未发现问题' : '正在检查…'}</li>}
+            {problemGroups.map(({ line, problems }) => {
+              const first = problems[0]
+              const level = problemSeverity[first.severity]
+              const sameLevel = problems.every((problem) => problemSeverity[problem.severity] === level)
+              return <li key={line}>
+                {problems.length === 1 ? (
+                  <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(first)}>
+                    <span className="editor-problem-line">第 {line} 行</span>
+                    <ProblemText problem={first} />
+                  </button>
+                ) : (
+                  <details>
+                    <summary className="editor-problem-row editor-problem-group">
+                      <span className="editor-problem-line">第 {line} 行</span>
+                      <span className="editor-problem-level" data-severity={sameLevel ? first.severity : undefined}>
+                        {problems.length} 条{sameLevel ? level : '问题'}
+                      </span>
+                    </summary>
+                    <ul className="editor-problem-items" aria-label={`第 ${line} 行的问题`}>
+                      {problems.map((problem, index) => <li key={`${problem.severity}:${problem.message}:${index}`}>
+                        <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(problem)}>
+                          <ProblemText problem={problem} />
+                        </button>
+                      </li>)}
+                    </ul>
+                  </details>
+                )}
+              </li>
+            })}
+          </ul>
+        </section>
+      )}
       {reportDiagnostics && (
         <div className="editor-diagnostic-bar">
           {diagnostics ? (
             <button
               type="button"
               className="editor-diagnostic-summary"
-              title="打开当前文件的问题列表 (Ctrl+Shift+M)"
-              onClick={() => { if (viewRef.current) openLintPanel(viewRef.current) }}
+              title={problemsOpen ? '关闭当前文件的问题列表' : '打开当前文件的问题列表 (Ctrl+Shift+M)'}
+              aria-expanded={problemsOpen}
+              aria-controls={problemsOpen ? problemPanelId : undefined}
+              onClick={() => {
+                if (problemsOpen) closeProblems()
+                else if (viewRef.current) openProblems(viewRef.current)
+              }}
             >
               <AppIcon name="document" size={14} />
               <span className={diagnostics.error ? 'diagnostic-error' : undefined}>错误 {diagnostics.error}</span>

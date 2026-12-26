@@ -308,6 +308,12 @@ describe('checkGraphicsShadowOffset', () => {
 })
 
 describe('checkLogicBooleanPrecedence', () => {
+  it('引号内的括号不计数，等量但错序的括号报错', () => {
+    const options = { ctx, ruleIds: new Set(['checkLogicBooleanPrecedence']) }
+    expect(runSemanticChecks('[core]\ncanMove: if "left(" == "left("\n', options)).toEqual([])
+    expect(runSemanticChecks('[core]\ncanMove: if )self.isMoving(\n', options)).toMatchObject([{ line: 2, severity: 'error' }])
+  })
+
   it('括号不配对报错', () => {
     const issues = runSemanticChecks(`[core]\ncanMove: if( a and b )\n`, { ctx, ruleIds: new Set(['checkLogicBooleanPrecedence']) })
     expect(issues).toEqual([])
@@ -530,12 +536,18 @@ describe('M10 首轮审查修复回归', () => {
     expect(count).toBe(1)
   })
 
-  it('dont_load 大小写/行尾注释均跳过', () => {
-    const issues = runSemanticChecks(`[core]\nDONT_LOAD: TRUE #模板文件\nmaxHp: -5\n`, {
-      ctx,
-      ruleIds: new Set(['checkPositiveCoreStats']),
-    })
-    expect(issues).toEqual([])
+  it('只有核心节的有效 dont_load 才跳过语义检查', () => {
+    const stats = { ctx, ruleIds: new Set(['checkPositiveCoreStats']) }
+    expect(runSemanticChecks('[core]\ndont_load = TRUE\nmaxHp: -5\n', stats)).toEqual([])
+    for (const marker of ['description: """\ndont_load: true\n"""', 'dont_load: true # 不属于注释', '[graphics]\ndont_load: true']) {
+      expect(runSemanticChecks('[core]\nmaxHp: -5\n' + marker, stats)).toHaveLength(1)
+    }
+  })
+
+  it('显式继承的单位名交给项目检查，模板本身不要求单位名', () => {
+    const options = { ctx, ruleIds: new Set(['checkFile']) }
+    expect(runSemanticChecks('[core]\ncopyFrom = base.template\n', options)).toEqual([])
+    expect(runSemanticChecks('[core]\ncopyFrom = IGNORE\n', options)).toHaveLength(1)
   })
 
   it('动画时间键支持 armN/legN 前缀与小数，按轴分组单调', () => {

@@ -97,7 +97,7 @@ export function replacePathPrefix(path: string, target: string, replacement: str
  * activeConversationId 的恢复值（selectProject 从历史取）由调用方在展开后覆盖。 */
 export function resetProjectWorkspaceState(): Pick<WorkspaceStore,
   'openTabs' | 'activeTabId' | 'treeRoot' | 'treeError' | 'activeConversationId' |
-  'modCheckResult' | 'optimizeItems' | 'optimizeError' | 'translationRepairItems' |
+  'modCheckResult' | 'modPreflight' | 'optimizeItems' | 'optimizeError' | 'translationRepairItems' |
   'translationRepairError' | 'modDialog' | 'modReport' | 'modReportOpen' | 'modReportError' | 'modReportProgress'
 > {
   return {
@@ -107,6 +107,7 @@ export function resetProjectWorkspaceState(): Pick<WorkspaceStore,
     treeError: null,
     activeConversationId: null,
     modCheckResult: null,
+    modPreflight: null,
     optimizeItems: null,
     optimizeError: null,
     translationRepairItems: null,

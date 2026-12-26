@@ -199,16 +199,19 @@ describe('M12 试玩联动（preflightCheck / launchGame 安全）', () => {
     writeFileSync(path.join(mod, 'units', 'a', 'a.ini'), '[core]\nname: a\n')
     const result = await preflightCheck(mod)
     expect(result.ok).toBe(false)
-    expect(result.issues.some((i) => i.message.includes('mod-info.txt'))).toBe(true)
+    expect(result.issues.find((i) => i.message.includes('mod-info.txt'))).toMatchObject({ file: 'mod-info.txt' })
+    expect(result.issues.find((i) => i.message.includes('mod-info.txt'))?.locations).toBeUndefined()
   })
 
   it('preflight 检查图片引用文件存在', async () => {
     const mod = makeTmp('rust-mod-')
     writeFileSync(path.join(mod, 'mod-info.txt'), '[mod]\ntitle: x\nversion: 1\nminVersion: 1.15p9\n')
     mkdirSync(path.join(mod, 'units', 'a'), { recursive: true })
-    writeFileSync(path.join(mod, 'units', 'a', 'a.ini'), '[core]\nname: a\n[graphics]\nimage: missing.png\n')
+    writeFileSync(path.join(mod, 'units', 'a', 'a.ini'), '[core]\r\nname: a\r\n\r\n[graphics]\r\nimage: missing.png\r\n')
     const result = await preflightCheck(mod)
-    expect(result.issues.some((i) => i.severity === 'error' && i.message.includes('missing.png'))).toBe(true)
+    expect(result.issues.find((i) => i.message.includes('missing.png'))).toMatchObject({
+      severity: 'error', locations: [{ file: 'units/a/a.ini', line: 5 }],
+    })
   })
 
   it('preflight 放行存在的引用与 SHARED:/NONE', async () => {
@@ -279,14 +282,14 @@ describe('M12 审查修复回归', () => {
     expect(result.issues.some((i) => i.message.includes('frame.png'))).toBe(false)
   })
 
-  it('SHARED:/CUSTOM:/ROOT: 前缀与行内注释/引号不误报', async () => {
+  it('SHARED:/CUSTOM:/ROOT: 前缀与引号不误报', async () => {
     const mod = makeTmp('rust-mod-')
     writeFileSync(path.join(mod, 'mod-info.txt'), '[mod]\ntitle: x\n')
     mkdirSync(path.join(mod, 'units', 'a'), { recursive: true })
     writeFileSync(path.join(mod, 'units', 'a', 'real.png'), 'png')
     writeFileSync(
       path.join(mod, 'units', 'a', 'a.ini'),
-      '[core]\nname: a\n[graphics]\nimage: SHARED:beam3.png\nimage_wreak: "real.png" # 注释\nimage_shadow: ROOT:units/a/real.png\n',
+      '[core]\nname: a\n[graphics]\nimage: SHARED:beam3.png\nimage_wreak: "real.png"\nimage_shadow: ROOT:units/a/real.png\n',
     )
     const result = await preflightCheck(mod)
     expect(result.issues.some((i) => i.severity === 'error')).toBe(false)
@@ -359,9 +362,9 @@ describe('M31 单位预览资产读取（readGameAssetImage）', () => {
     writeFileSync(path.join(mod, 'mod-info.txt'), '[mod]\ntitle: x\n')
     mkdirSync(path.join(mod, 'units', 'a'), { recursive: true })
     writeFileSync(path.join(mod, 'units', 'a', 'a.png'), 'png')
-    writeFileSync(path.join(mod, 'units', 'a', 'a.ini'), '[core]\nname: a\n[graphics]\nimage = a.png\n')
+    writeFileSync(path.join(mod, 'units', 'a', 'a.ini'), '[core]\nname = a\n[graphics]\nimage = a.png\n')
     const ok = await preflightCheck(mod)
-    expect(ok.issues.some((i) => i.message.includes('a.png'))).toBe(false)
+    expect(ok.ok).toBe(true)
     writeFileSync(path.join(mod, 'units', 'a', 'b.ini'), '[core]\nname: b\n[graphics]\nimage = b.png\n')
     const missing = await preflightCheck(mod)
     expect(missing.issues.some((i) => i.severity === 'error' && i.message.includes('b.png'))).toBe(true)
@@ -378,6 +381,44 @@ describe('M31 单位预览资产读取（readGameAssetImage）', () => {
       expect(result.issues.some((i) => i.severity === 'error')).toBe(false)
     } finally {
       rmSync(mod, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('Steam INI 运行前检查回归', () => {
+  it('保留井号，不把三引号中的资源或跳过标记当配置', async () => {
+    const root = makeTmp('rust-ini-')
+    try {
+      writeFileSync(path.join(root, 'mod-info.txt'), '[mod]\ntitle = sample\nversion = 1\nminVersion = 1.15\n')
+      writeFileSync(path.join(root, 'one.ini'), '[core]\nname = scout#1\ndescription: """\ndont_load: true\n[graphics]\nimage: example.png\n"""\n[graphics]\nimage = tank #1.png\n')
+      writeFileSync(path.join(root, 'two.ini'), '[core]\nname: scout#2\n')
+      writeFileSync(path.join(root, 'template.ini'), '[core]\ndont_load = true\n[graphics]\nimage: ignored.png\n')
+      writeFileSync(path.join(root, 'tank #1.png'), 'png')
+      expect(await preflightCheck(root)).toEqual({ ok: true, issues: [] })
+      rmSync(path.join(root, 'tank #1.png'))
+      const missing = await preflightCheck(root)
+      expect(missing.issues).toEqual([expect.objectContaining({ message: expect.stringContaining('tank #1.png'), locations: [{ file: 'one.ini', line: 9 }] })])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('项目检查解析继承的名字，并报告没有闭合的三引号', async () => {
+    const root = makeTmp('rust-ini-')
+    try {
+      writeFileSync(path.join(root, 'mod-info.txt'), '[mod]\ntitle: sample\nversion: 1\nminVersion: 1.15\n')
+      mkdirSync(path.join(root, 'units'))
+      writeFileSync(path.join(root, 'base.template'), '[core]\nname: inherited\n')
+      writeFileSync(path.join(root, 'units', 'one.ini'), '[core]\ncopyFrom = ROOT:base.template\n')
+      expect(await preflightCheck(root)).toEqual({ ok: true, issues: [] })
+      writeFileSync(path.join(root, 'two.ini'), '[core]\nname: inherited\n')
+      const duplicate = await preflightCheck(root)
+      expect(duplicate.issues).toEqual([expect.objectContaining({ message: expect.stringContaining('「inherited」重复'), locations: expect.arrayContaining([{ file: 'units/one.ini', line: 2 }, { file: 'two.ini', line: 2 }]) })])
+      writeFileSync(path.join(root, 'two.ini'), '[core]\nname: other\ndescription: """\nimage: example.png\n')
+      const malformed = await preflightCheck(root)
+      expect(malformed.issues).toEqual([expect.objectContaining({ message: expect.stringContaining('缺少结尾'), locations: [{ file: 'two.ini', line: 3 }] })])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

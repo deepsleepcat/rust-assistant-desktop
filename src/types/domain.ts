@@ -95,8 +95,6 @@ export interface AppSettings {
   semanticCheckers: Record<string, boolean>
   /** M11：当前项目目标游戏版本（版本兼容提示用；空 = 跟随最新） */
   targetGameVersion: string
-  /** M12：上次运行前检查结果（at=0 表示从未检查过） */
-  gameLastCheck: { at: number; ok: boolean; message: string }
   /** M18：知识包数据源（http/https URL；空 = 未配置，用内置包） */
   knowledgeSourceUrl: string
   /** M18：可选镜像源列表（用户添加；下拉切换用） */

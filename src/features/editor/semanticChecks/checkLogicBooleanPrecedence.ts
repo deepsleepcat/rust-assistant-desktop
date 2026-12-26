@@ -14,14 +14,23 @@ function isLogicBooleanField(ctx: { findCode?: (k: string) => { type: string } |
   return code.type.split(',').some((t) => t.trim().toLowerCase() === 'logicboolean' || t.trim().toLowerCase() === 'boolean')
 }
 
-/** 括号计数（忽略字符串内的括号不做特殊处理——铁锈逻辑表达式无字符串字面量） */
-function bracketDelta(value: string): number {
-  let delta = 0
-  for (const ch of value) {
-    if (ch === '(') delta++
-    else if (ch === ')') delta--
+function bracketError(value: string): string | undefined {
+  let depth = 0
+  let quote = ''
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(') {
+      depth++
+    } else if (ch === ')' && --depth < 0) {
+      return '右括号前没有对应的左括号'
+    }
   }
-  return delta
+  if (depth) return `多 ${depth} 个左括号`
 }
 
 /** 剥离最外层 if(...) 括号（若有）：括号内再混用 and/or 才算歧义 */
@@ -49,12 +58,12 @@ export const checkLogicBooleanPrecedence: SemanticChecker = {
         const value = kv.value
         if (!value) continue
         if (value.includes('${')) continue // 变量表达式，不检查
-        const delta = bracketDelta(value)
-        if (delta !== 0) {
+        const error = bracketError(value)
+        if (error) {
           issues.push(
             issue(
               kv.line,
-              `逻辑表达式括号不配对（${delta > 0 ? `多 ${delta} 个左括号` : `多 ${-delta} 个右括号`}），可能导致优先级错误`,
+              `逻辑表达式括号不配对（${error}），可能导致优先级错误`,
               `补齐括号（如 if( a and (b or c) )）`,
               'checkLogicBooleanPrecedence',
               'error',

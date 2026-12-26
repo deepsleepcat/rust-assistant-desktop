@@ -7,7 +7,8 @@ import fs from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { assertNoLinkEscape, isAnyPlatformAbsolute, isPathInside, normalizePath } from './paths'
-import { splitTopLevelConfigValue } from '../src/services/configSyntax'
+import { configSetting, isConfigTrue, parseConfigIni, splitTopLevelConfigValue, UNCLOSED_MULTILINE_MESSAGE } from '../src/services/configSyntax'
+import type { GamePreflightIssue, GamePreflightResult } from '../src/types/bridge'
 import { checkMod, escapeIniComment, isExcluded } from './modTools'
 
 const execFileAsync = promisify(execFile)
@@ -328,19 +329,6 @@ export async function readGameAssetImage(gamePath: string, relPath: string): Pro
   return `data:${mimeOf(rel)};base64,${buf.toString('base64')}`
 }
 
-/** 运行前检查单条结果 */
-export interface PreflightIssue {
-  severity: 'error' | 'warning'
-  message: string
-  /** 关联文件（相对项目根，可为空） */
-  file?: string
-}
-
-export interface PreflightResult {
-  ok: boolean
-  issues: PreflightIssue[]
-}
-
 /** ini 里引用资源文件的键（小写；值可能是逗号分隔或 CUSTOM: 前缀。
  * 引擎无 minimapIcon/icon 键（小地图图标由引擎自动找 icon.png 文件），不列入） */
 const RESOURCE_REF_KEYS = new Set([
@@ -357,12 +345,13 @@ const RESOURCE_SKIP_VALUES = new Set(['none', 'auto', 'auto_animated', 'shared']
  * 3) 合并现有 checkMod 的 error 级问题（单位完整性）
  * 版本兼容维度由渲染层语义检查器（checkVersionCompatibility）覆盖。
  */
-export async function preflightCheck(projectRoot: string): Promise<PreflightResult> {
+export async function preflightCheck(projectRoot: string): Promise<GamePreflightResult> {
   const root = path.resolve(projectRoot)
-  const issues: PreflightIssue[] = []
+  const issues: GamePreflightIssue[] = []
 
   // 1) mod-info.txt 完整性（区分「缺失」与「过大/读取失败」）
   const modInfoPath = path.join(root, 'mod-info.txt')
+  const modInfoLocation = [{ file: 'mod-info.txt' }]
   const modInfoContent = await readTextLimited(modInfoPath)
   if (!modInfoContent) {
     const st = await fs.stat(modInfoPath).catch(() => null)
@@ -372,11 +361,12 @@ export async function preflightCheck(projectRoot: string): Promise<PreflightResu
       issues.push({ severity: 'error', message: '缺少 mod-info.txt（游戏不识别该模组）', file: 'mod-info.txt' })
     }
   } else {
-    const modSection = /^\s*\[mod\]\s*$/im.test(modInfoContent)
-    if (!modSection) issues.push({ severity: 'error', message: 'mod-info.txt 缺少 [mod] 节', file: 'mod-info.txt' })
-    if (!/^\s*title\s*:/im.test(modInfoContent)) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 title（模组名）', file: 'mod-info.txt' })
-    if (!/^\s*version\s*:/im.test(modInfoContent)) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 version（建议填写）', file: 'mod-info.txt' })
-    if (!/^\s*minVersion\s*:/im.test(modInfoContent)) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 minVersion（建议填写最低游戏版本）', file: 'mod-info.txt' })
+    const ini = parseConfigIni(modInfoContent)
+    if (ini.unclosedMultiline) issues.push({ severity: 'error', message: UNCLOSED_MULTILINE_MESSAGE, file: 'mod-info.txt', locations: [{ file: 'mod-info.txt', line: ini.unclosedMultiline.line }] })
+    if (!ini.sections.some((section) => section.lower === 'mod')) issues.push({ severity: 'error', message: 'mod-info.txt 缺少 [mod] 节', file: 'mod-info.txt', locations: modInfoLocation })
+    if (!configSetting(ini.sections, 'mod', 'title')) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 title（模组名）', file: 'mod-info.txt', locations: modInfoLocation })
+    if (!configSetting(ini.sections, 'mod', 'version')) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 version（建议填写）', file: 'mod-info.txt', locations: modInfoLocation })
+    if (!configSetting(ini.sections, 'mod', 'minVersion')) issues.push({ severity: 'warning', message: 'mod-info.txt 缺少 minVersion（建议填写最低游戏版本）', file: 'mod-info.txt', locations: modInfoLocation })
   }
 
   // 2) 引用文件存在性：扫描全部 ini 的资源键，检查相对路径文件存在
@@ -397,15 +387,14 @@ export async function preflightCheck(projectRoot: string): Promise<PreflightResu
     const content = await readTextLimited(file)
     if (!content) continue
     const rel = path.relative(root, file).replace(/\\/g, '/')
-    // 键名排除冒号/换行/#（m 标志下 [^:] 会跨行吞掉节名行，导致键名错乱）；
-    // 分隔符 : 与 = 都认（引擎两种写法，真实模组混用）
-    const kvRe = /^([^:\n#：][^:\n：]*?)\s*(?::|：|=)\s*(.*?)$/gm
-    for (const m of content.matchAll(kvRe)) {
-      const key = m[1].trim().toLowerCase()
-      if (!RESOURCE_REF_KEYS.has(key)) continue
-      for (const raw of splitTopLevelConfigValue(m[2])) {
-        // 值清洗（与编辑器 imagePathFromLine 对齐）：行内注释/引号/CUSTOM:/ROOT: 前缀
-        let ref = raw.trim().replace(/[ \t]+#.*$/, '').replace(/^["']|["']$/g, '')
+    const ini = parseConfigIni(content)
+    if (ini.unclosedMultiline || isConfigTrue(configSetting(ini.sections, 'core', 'dont_load')?.value)) continue
+    for (const entry of ini.keyValues) {
+      const key = entry.key.toLowerCase()
+      if (entry.section === undefined || !RESOURCE_REF_KEYS.has(key)) continue
+      const locations = [{ file: rel, line: entry.line }]
+      for (const raw of splitTopLevelConfigValue(entry.value)) {
+        let ref = raw.trim().replace(/^["']|["']$/g, '')
         if (!ref) continue
         const lower = ref.toLowerCase()
         if (RESOURCE_SKIP_VALUES.has(lower)) continue
@@ -424,22 +413,22 @@ export async function preflightCheck(projectRoot: string): Promise<PreflightResu
           const target = rootBased ? path.resolve(root, candidate) : path.resolve(path.dirname(file), candidate)
           // 越出项目根（../ 引用）→ 直接报错（打包后必然失效）
           if (!isPathInside(root, target)) {
-            issues.push({ severity: 'error', message: `「${key}」引用越出项目目录：${candidate}`, file: rel })
+            issues.push({ severity: 'error', message: `「${key}」引用越出项目目录：${candidate}`, file: rel, locations })
             continue
           }
           try {
             const st = await fs.stat(target)
             if (!st.isFile()) {
-              issues.push({ severity: 'error', message: `「${key}」引用的文件不存在：${candidate}`, file: rel })
+              issues.push({ severity: 'error', message: `「${key}」引用的文件不存在：${candidate}`, file: rel, locations })
               continue
             }
             // 链接逃逸：目标存在但经链接指向项目外 → 打包会跳过该链接，模组缺图
             await assertNoLinkEscape(root, target)
           } catch (err) {
             if (err instanceof Error && err.message.includes('指向项目目录外的链接')) {
-              issues.push({ severity: 'error', message: `「${key}」引用的文件经链接指向项目外（打包会跳过）：${candidate}`, file: rel })
+              issues.push({ severity: 'error', message: `「${key}」引用的文件经链接指向项目外（打包会跳过）：${candidate}`, file: rel, locations })
             } else {
-              issues.push({ severity: 'error', message: `「${key}」引用的文件不存在：${candidate}`, file: rel })
+              issues.push({ severity: 'error', message: `「${key}」引用的文件不存在：${candidate}`, file: rel, locations })
             }
           }
         }
@@ -463,16 +452,16 @@ export async function preflightCheck(projectRoot: string): Promise<PreflightResu
     const content = await readTextLimited(file)
     const rel = path.relative(root, file).replace(/\\/g, '/')
     if (!content) {
-      issues.push({ severity: 'error', message: '地图文件为空或无法读取', file: rel })
+      issues.push({ severity: 'error', message: '地图文件为空或无法读取', file: rel, locations: [{ file: rel }] })
       continue
     }
     if (!/<map\b[^>]*>/.test(content)) {
-      issues.push({ severity: 'error', message: '地图缺少 <map> 根元素（可能不是有效 TMX）', file: rel })
+      issues.push({ severity: 'error', message: '地图缺少 <map> 根元素（可能不是有效 TMX）', file: rel, locations: [{ file: rel }] })
       continue
     }
     // Ground 瓦片层必须有 data（正则粗检：<layer name="Ground" ...><data ...>）
     if (!/<layer\b[^>]*name\s*=\s*"Ground"[^>]*>[\s\S]*?<data\b/.test(content)) {
-      issues.push({ severity: 'warning', message: '缺少带 data 的 Ground 瓦片层（地形可能无法加载）', file: rel })
+      issues.push({ severity: 'warning', message: '缺少带 data 的 Ground 瓦片层（地形可能无法加载）', file: rel, locations: [{ file: rel }] })
     }
   }
 
@@ -480,7 +469,7 @@ export async function preflightCheck(projectRoot: string): Promise<PreflightResu
   const modCheck = await checkMod(root).catch(() => null)
   if (modCheck) {
     for (const it of modCheck.issues) {
-      if (it.level === 'error') issues.push({ severity: 'error', message: it.message, file: it.file })
+      if (it.level === 'error') issues.push({ severity: 'error', message: it.message, file: it.file, locations: it.locations })
     }
   }
 

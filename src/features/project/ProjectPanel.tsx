@@ -157,19 +157,17 @@ export function ProjectPanel() {
                 <button disabled={!project} onClick={() => { setModDialog('createMod'); setModMenu(false) }}><BilingualLabel zh="模组自述文件" en="Mod information" /></button>
                 <button onClick={() => { setModMenu(false); useWorkspaceStore.getState().setUnitLibraryOpen(true) }}><BilingualLabel zh="单位库" en="Unit library" /></button>
                 <button onClick={() => { setModDialog('createUnit'); setModMenu(false) }}><BilingualLabel zh="新建单位" en="New unit" /></button>
-                <button className="mod-action-import" onClick={() => { setModMenu(false); void importModProject() }}><BilingualLabel zh="导入模组" en="Import mod" /></button>
                 <button className="mod-action-pack" onClick={() => { setModMenu(false); void packModProject() }}><BilingualLabel zh="打包模组" en="Pack mod" /></button>
                 <button onClick={() => { setModMenu(false); void checkModProject() }}><BilingualLabel zh="检查模组" en="Check mod" /></button>
+                <button onClick={() => { setModMenu(false); void useWorkspaceStore.getState().checkModPreflight() }} disabled={!project}><BilingualLabel zh="运行前检查" en="Preflight check" /></button>
                 <button onClick={() => { setModMenu(false); useWorkspaceStore.getState().setModReportOpen(true) }}><BilingualLabel zh="质量报告" en="Quality report" /></button>
-                <button onClick={() => { setModMenu(false); setModDialog('optimize') }}><BilingualLabel zh="优化模组" en="Optimize mod" /></button>
-                <button onClick={() => { setModMenu(false); setModDialog('translationRepair') }}><BilingualLabel zh="修复中文翻译" en="Repair translated source" /></button>
                 <button onClick={() => { setModMenu(false); setModDialog('globalOp') }}><BilingualLabel zh="全局操作" en="Global operations" /></button>
               </div>
               <div className="mod-tools-mask project-tools-mask" onClick={() => setModMenu(false)} />
             </>, document.body,
           )}
         </div>
-        <button className="icon-btn" title="导入模组（文件夹或 rwmod/zip）" onClick={() => void importModProject()}>
+        <button className="icon-btn" title="导入模组" onClick={() => void importModProject()}>
           <AppIcon name="plus" size={14} />
         </button>
       </div>
