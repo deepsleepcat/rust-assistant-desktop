@@ -12,6 +12,10 @@ export function createUiSlice() {
       set({ editorPos: pos })
     },
 
+    setEditorSelection(selection: WorkspaceStoreState['editorSelection']) {
+      set({ editorSelection: selection })
+    },
+
     setSettingsOpen(open: boolean) {
       const current = get().activeSurface
       if (open) {

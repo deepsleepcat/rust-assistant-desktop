@@ -1,5 +1,6 @@
 import type { CommunityAuthStatus, CommunityAuthUser } from '../src/types/bridge'
 import type { SecureCredentials } from './secureCredentials'
+import { communityFetch } from './communityFetch'
 import {
   getConfiguredCommunityOrigin,
   PRODUCTION_COMMUNITY_ORIGIN,
@@ -161,7 +162,7 @@ function isCommunityToken(value: string | null): value is string {
 }
 
 export function createCommunityAuth(deps: CommunityAuthDependencies): CommunityAuthService {
-  const fetcher = deps.fetch ?? fetch
+  const fetcher = deps.fetch ?? communityFetch
   const origin = getConfiguredCommunityOrigin()
   let currentUser: CommunityAuthUser | undefined
   let operationGeneration = 0

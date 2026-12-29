@@ -3,7 +3,6 @@
  * 防止损坏的数据进入应用。
  */
 import type { AppSettings, BackgroundKind, EditorColorKey, EditorColors, FileSort, ThemeMode, WorkbenchLayoutSettings } from '../types/domain'
-import type { AiProviderType } from '../types/ai'
 import { DEFAULT_COMMUNITY_ENDPOINT } from '../services/communityApi'
 import { defaultSemanticCheckerConfig, sanitizeCheckerConfig } from '../features/editor/semanticChecks/registry'
 import { INNER_RATIO_MAX, INNER_RATIO_MIN, WORKBENCH_CONSTRAINTS } from './layout'
@@ -38,7 +37,7 @@ export const CURSOR_EFFECT_COLORS = [
 ] as const
 
 export const DEFAULT_LAYOUT: WorkbenchLayoutSettings = {
-  rightARatio: 0.38,
+  rightARatio: 0.28,
   rightACollapsed: false,
   leftCollapsed: false,
   rightCollapsed: false,
@@ -88,16 +87,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   /** 鼠标指针引导：'' = 从未提示（新版本第一次进入代码区时提示一次） */
   pointerHintVersion: '',
   ai: {
-    provider: 'deepseek',
-    // Key 本体存主进程 safeStorage；旧配置里的 deepseekApiKey 字段在清洗时被丢弃
-    deepseekKeyConfigured: false,
-    deepseekModel: 'deepseek-v4-flash',
     communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT,
-    communityModel: '',
   },
 }
-
-const AI_PROVIDERS: AiProviderType[] = ['deepseek', 'community']
 
 const BACKGROUND_KINDS: BackgroundKind[] = ['none', 'color', 'gradient', 'image']
 
@@ -158,7 +150,7 @@ export function sanitizeSettings(input: unknown): AppSettings {
         : DEFAULT_SETTINGS.knowledgeSourceUrl,
     knowledgeSources: sanitizeSources(raw.knowledgeSources),
     pointerHintVersion: sanitizeVersionTag(raw.pointerHintVersion),
-    ai: sanitizeAi(raw.ai),
+    ai: DEFAULT_SETTINGS.ai,
   }
 }
 
@@ -209,24 +201,4 @@ function sanitizeSources(input: unknown): string[] {
     if (out.length >= 10) break
   }
   return out
-}
-
-/** AI 设置清洗：兼容旧配置，保证字段完整。旧版明文 deepseekApiKey 字段在这里被
- * 静默丢弃（Key 由主进程启动时迁入 safeStorage，渲染层从此不再持有明文） */
-function sanitizeAi(raw: unknown): AppSettings['ai'] {
-  const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<AppSettings['ai']>
-  return {
-    provider: AI_PROVIDERS.includes(input.provider as AiProviderType) ? (input.provider as AiProviderType) : DEFAULT_SETTINGS.ai.provider,
-    deepseekKeyConfigured: input.deepseekKeyConfigured === true,
-    deepseekModel: typeof input.deepseekModel === 'string' && input.deepseekModel ? migrateModel(input.deepseekModel) : DEFAULT_SETTINGS.ai.deepseekModel,
-    communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT,
-    communityModel: typeof input.communityModel === 'string' ? input.communityModel.trim().slice(0, 120) : '',
-  }
-}
-
-/** 旧模型名迁移到 V4（deepseek-chat/deepseek-reasoner 已停推） */
-function migrateModel(model: string): string {
-  if (model === 'deepseek-chat') return 'deepseek-v4-flash'
-  if (model === 'deepseek-reasoner') return 'deepseek-v4-pro'
-  return model
 }

@@ -63,14 +63,11 @@
   --veil-float: color-mix(in srgb, var(--surface-1) 92%, transparent);   /* 抽屉/浮层 */
 }
 
-/* 连续曲率（squircle）：全局把 border-radius 的圆弧从「圆弧」换成「超椭圆连续曲率」。
-   只改曲率形状，圆角大小仍由 --radius-* 与各处 border-radius 控制。
-   仅 Chromium 139+（含本应用 Electron 43）支持；不支持的环境自动回退普通圆角。
-   正圆与胶囊（border-radius: 50% / 999px）已在各声明处显式回退 corner-shape: round */
-@supports (corner-shape: superellipse(2)) {
+/* 只改变已有圆角的曲线；几何正圆可显式覆盖，旧版浏览器仍按半径绘制。 */
+@supports (corner-shape: squircle) {
   *,
-  *::before,
-  *::after {
+  ::before,
+  ::after {
     corner-shape: squircle;
   }
 }

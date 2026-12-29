@@ -77,12 +77,15 @@ export function lineNumberAtOffset(starts: number[], offset: number): number {
 export function semanticIssuesToDiagnostics(
   content: string,
   issues: SemanticIssue[],
-): Array<{ from: number; to: number; message: string; severity: 'error' | 'warning' | 'info' }> {
+) {
   const starts = semanticLineStarts(content)
   return issues.map((it) => {
     const lineIdx = it.line - 1
     const from = lineIdx >= 0 && lineIdx < starts.length ? starts[lineIdx] : 0
     const lineEnd = lineIdx + 1 < starts.length ? starts[lineIdx + 1] - 1 : content.length
-    return { from, to: Math.max(from, lineEnd), message: it.message, severity: it.severity }
+    return {
+      from, to: Math.max(from, lineEnd), message: it.message, severity: it.severity,
+      editorDiagnostic: { ruleId: it.ruleId, suggestion: it.suggestion, evidence: it.evidence },
+    }
   })
 }

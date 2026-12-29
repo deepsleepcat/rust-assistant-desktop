@@ -4,7 +4,8 @@
  */
 
 /* ── 全局键盘焦点环（浅深主题均可见） ─────────────────── */
-:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-xs); }
+:where(:focus-visible) { border-radius: var(--radius-xs); }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* 输入框焦点环不套外阴影（自身已有边框高亮，避免双重视觉） */
 input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: none; }
 
@@ -58,7 +59,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
-  border-radius: 999px; corner-shape: round;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   background: var(--surface-2);

@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises'
-import fsSync from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -23,7 +22,7 @@ function isRecord(value: unknown): value is AnyRecord {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function parseArgs(argv: string[]): { mode: string; cwd: string; packageRoot: string; agentDir?: string } {
+function parseArgs(argv: string[]): { cwd: string; packageRoot: string } {
   const values = new Map<string, string>()
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i]
@@ -34,11 +33,10 @@ function parseArgs(argv: string[]): { mode: string; cwd: string; packageRoot: st
       i += 1
     }
   }
-  const mode = values.get('mode')
   const cwd = values.get('cwd')
   const packageRoot = values.get('package-root')
-  if (!mode || !cwd || !packageRoot) throw new Error('缺少 oh-my-pi 辅助进程参数')
-  return { mode, cwd: path.resolve(cwd), packageRoot: path.resolve(packageRoot), agentDir: values.get('agent-dir') }
+  if (!cwd || !packageRoot) throw new Error('缺少 oh-my-pi 辅助进程参数')
+  return { cwd: path.resolve(cwd), packageRoot: path.resolve(packageRoot) }
 }
 
 function serverFields(server: ServerConfig): AnyRecord {
@@ -145,33 +143,9 @@ async function inspect(cwd: string, packageRoot: string): Promise<void> {
   })}\n`)
 }
 
-async function seedAuth(packageRoot: string, agentDir: string): Promise<void> {
-  const key = fsSync.readFileSync(0, 'utf8').trim()
-  if (!key) throw new Error('缺少 DeepSeek API Key')
-  await fs.mkdir(agentDir, { recursive: true })
-  const auth = await import(moduleUrl(path.join(packageRoot, '..', 'pi-ai'), 'src/auth-storage.ts')) as {
-    AuthStorage: { create(dbPath: string): Promise<{ credentials: { set(provider: string, credential: AnyRecord): Promise<void> }; close(): void }> }
-  }
-  const storage = await auth.AuthStorage.create(path.join(agentDir, 'agent.db'))
-  try {
-    await storage.credentials.set('deepseek', { type: 'api_key', key })
-  } finally {
-    storage.close()
-  }
-  process.stdout.write('{"ok":true}\n')
-}
-
 async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2))
-  if (args.mode === 'inspect') {
-    await inspect(args.cwd, args.packageRoot)
-    return
-  }
-  if (args.mode === 'seed-auth' && args.agentDir) {
-    await seedAuth(args.packageRoot, path.resolve(args.agentDir))
-    return
-  }
-  throw new Error('未知 oh-my-pi 辅助进程模式')
+  const { cwd, packageRoot } = parseArgs(process.argv.slice(2))
+  await inspect(cwd, packageRoot)
 }
 
 void main().catch((error: unknown) => {

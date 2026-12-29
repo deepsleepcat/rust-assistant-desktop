@@ -12,7 +12,6 @@ import { createStore } from '../electron/store'
 import { createKnowledgePack } from '../electron/knowledgePack'
 import { initAiHistory, getHistory } from '../electron/aiHistory'
 import { normalizePath } from '../electron/paths'
-import { createSecureCredentials, DEEPSEEK_CREDENTIAL_KEY } from '../electron/secureCredentials'
 import {
   createFeedbackChannel,
   ENGINE_DLC_ENABLED_KEY,
@@ -169,7 +168,7 @@ describe('IPC 通道完整性', () => {
       // app
       'app:info', 'app:flush-done', 'app:checkUpdate', 'app:downloadUpdate', 'app:installUpdate',
       // ai
-      'ai:check', 'ai:credential:save', 'ai:credential:status', 'ai:credential:clear', 'ai:info', 'ai:approval:respond', 'ai:stream:abort', 'ai:history:list', 'ai:history:restore', 'ai:stream', 'ai:feedback',
+      'ai:check', 'ai:approval:respond', 'ai:stream:abort', 'ai:history:list', 'ai:history:restore', 'ai:stream', 'ai:feedback',
       // M42 引擎渲染 DLC（宿主只提供插座，引擎由用户自备放进指定目录）
       'dlc:background', 'dlc:list', 'dlc:openDir', 'dlc:grant', 'dlc:render',
       // 0.2.2 常驻会话（炮塔拖动实时预览）
@@ -601,55 +600,11 @@ describe('AI 通道', () => {
     return channels
   }
 
-  it('ai:check：未知提供者/未配 Key/社区占位均返回可读信息（不触网）', async () => {
+  it('AI 只接受社区登录，不注册自定义模型或密钥通道', async () => {
     const channels = setupAi()
-    const unknown = await invoke<{ ok: boolean; message: string }>(channels, 'ai:check', { provider: 'x' })
-    expect(unknown.ok).toBe(false)
-    expect(unknown.message).toContain('未知的 AI 提供者')
-    const noKey = await invoke<{ ok: boolean; message: string }>(channels, 'ai:check', { provider: 'deepseek' })
-    expect(noKey.message).toContain('未配置 DeepSeek API Key')
-    const community = await invoke<{ ok: boolean; message: string }>(channels, 'ai:check', { provider: 'community', endpoint: '', token: '' })
-    expect(community.message).toContain('即将上线')
-  })
-
-  it('ai:credential:*：DeepSeek Key 保管（key 不回传、空值拒绝、密文只落保留键）+ stream 未配置即拒绝', async () => {
-    const channels = setupAi()
-    const data = new Map<string, unknown>()
-    const memoryStore = { get: (k: string) => data.get(k), set: async (k: string, v: unknown) => { data.set(k, v) } }
-    const fakeSafeStorage = {
-      isEncryptionAvailable: () => true,
-      getSelectedStorageBackend: () => 'os_crypt',
-      encryptString: (s: string) => Buffer.from(s, 'utf8'),
-      decryptString: (b: Buffer) => b.toString('utf8'),
-    }
-    ctx.deepSeekCredentials = createSecureCredentials(memoryStore as never, fakeSafeStorage as never, DEEPSEEK_CREDENTIAL_KEY)
-
-    expect(await invoke<{ configured: boolean }>(channels, 'ai:credential:status')).toEqual({ configured: false })
-
-    // stream 未配置 Key：拒绝且不泄漏 AI 锁（两次调用都应命中同一错误而非「已有请求」）
-    ctx.roots.add(normalizePath(tmp))
-    const streamEvent = { sender: { isDestroyed: () => false, send: () => undefined } }
-    await expect(invokeWithEvent(channels, 'ai:stream', streamEvent, { messages: [] }, { provider: 'deepseek', deepseekModel: 'deepseek-v4-flash' }, tmp)).rejects.toThrow('尚未配置 DeepSeek API Key')
-    await expect(invokeWithEvent(channels, 'ai:stream', streamEvent, { messages: [] }, { provider: 'deepseek', deepseekModel: 'deepseek-v4-flash' }, tmp)).rejects.toThrow('尚未配置 DeepSeek API Key')
-
-    await expect(invoke(channels, 'ai:credential:save', '   ')).rejects.toThrow('API Key 不能为空')
-    await expect(invoke(channels, 'ai:credential:save', 123)).rejects.toThrow('API Key 不能为空')
-
-    // 测试占位值（非真实凭据样式）
-    await invoke(channels, 'ai:credential:save', 'test-key-placeholder')
-    expect(await invoke<{ configured: boolean }>(channels, 'ai:credential:status')).toEqual({ configured: true })
-    // 密文（safe-v1: 前缀）落在 DeepSeek 保留键里，明文不落盘
-    expect(String(data.get(DEEPSEEK_CREDENTIAL_KEY))).toMatch(/^safe-v1:/)
-    expect(String(data.get(DEEPSEEK_CREDENTIAL_KEY))).not.toContain('test-key-placeholder')
-
-    await invoke(channels, 'ai:credential:clear')
-    expect(await invoke<{ configured: boolean }>(channels, 'ai:credential:status')).toEqual({ configured: false })
-  })
-
-  it('ai:info 列出提供者', async () => {
-    const channels = setupAi()
-    const info = await invoke<{ providers: Array<{ type: string }> }>(channels, 'ai:info')
-    expect(info.providers.map((p) => p.type)).toContain('deepseek')
+    expect(await invoke(channels, 'ai:check')).toEqual({ ok: false, message: '请先登录社区账号' })
+    expect(channels.has('ai:info')).toBe(false)
+    expect([...channels.keys()].some((channel) => channel.startsWith('ai:credential:'))).toBe(false)
   })
 
   it('ai:approval:respond：按 id 匹配，过期/错误 id 一律忽略', async () => {
@@ -667,34 +622,45 @@ describe('AI 通道', () => {
     expect(await invoke(channels, 'ai:approval:respond', { id: 'a1', approved: false })).toBe(false)
   })
 
-  it('ai:stream:abort：置取消标志、硬停止、拒绝在途审批、释放锁', async () => {
+  it('ai:stream:abort：只请求停止，拒绝在途审批并等待 stream finally 清理', async () => {
     const channels = setupAi()
     const abort = vi.fn()
     let rejected: AiApprovalResponse | null = null
     ctx.ai.streamActive = true
     const cancel = { current: false, abort }
     ctx.ai.cancel = cancel
+    ctx.ai.activeRun = {
+      requestId: 'run-1',
+      cancelled: cancel,
+      stopRequested: false,
+      completion: Promise.resolve(),
+      finish: vi.fn(),
+    }
     ctx.ai.pendingApproval = { id: 'p1', resolve: (r) => { rejected = r } }
-    const result = await invoke<{ aborted: boolean }>(channels, 'ai:stream:abort')
-    expect(result.aborted).toBe(true)
+    const result = await invoke<{ aborted: boolean; requestId?: string }>(channels, 'ai:stream:abort', 'run-1')
+    expect(result).toEqual({ aborted: true, requestId: 'run-1' })
     expect(cancel.current).toBe(true)
     expect(abort).toHaveBeenCalled()
-    expect(rejected).toEqual({ id: 'p1', approved: false })
-    expect(ctx.ai.streamActive).toBe(false)
-    // 无活动流 → aborted:false
+    expect(rejected).toMatchObject({ id: 'p1', approved: false, requestId: 'run-1' })
+    expect(ctx.ai.streamActive).toBe(true)
+    expect(ctx.ai.activeRun?.stopRequested).toBe(true)
+    // 模拟 stream finally 完成后才释放锁
+    ctx.ai.activeRun = null
+    ctx.ai.streamActive = false
+    ctx.ai.cancel = null
     expect(await invoke<{ aborted: boolean }>(channels, 'ai:stream:abort')).toEqual({ aborted: false })
   })
 
   it('ai:stream：活动流互斥', async () => {
     const channels = setupAi()
     ctx.ai.streamActive = true
-    await expect(invoke(channels, 'ai:stream', { messages: [] }, { provider: 'community' }, tmp)).rejects.toThrow('已有 AI 请求')
+    await expect(invoke(channels, 'ai:stream', { messages: [] }, tmp)).rejects.toThrow('已有 AI 请求')
   })
 
   it('ai:stream：项目未登记拒绝', async () => {
     const channels = setupAi()
     const event = { sender: { isDestroyed: () => false, send: () => undefined } }
-    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: [] }, { provider: 'community' }, tmp)).rejects.toThrow('项目未登记')
+    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: [] }, tmp)).rejects.toThrow('项目未登记')
   })
 
   it('ai:stream：消息超限拒绝（>200 条 / >2MB）', async () => {
@@ -702,19 +668,19 @@ describe('AI 通道', () => {
     ctx.roots.add(normalizePath(tmp))
     const event = { sender: { isDestroyed: () => false, send: () => undefined } }
     const many = Array.from({ length: 201 }, (_, i) => ({ role: 'user' as const, content: `m${i}` }))
-    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: many }, { provider: 'community' }, tmp)).rejects.toThrow('对话历史过长')
+    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: many }, tmp)).rejects.toThrow('对话历史过长')
     const huge = [{ role: 'user' as const, content: 'x'.repeat(2 * 1024 * 1024 + 1) }]
-    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: huge }, { provider: 'community' }, tmp)).rejects.toThrow('对话历史过大')
+    await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: huge }, tmp)).rejects.toThrow('对话历史过大')
   })
 
-  it('ai:stream：社区提供者发错误事件并释放锁（不触网）', async () => {
+  it('ai:stream：未登录时提示并释放锁', async () => {
     const channels = setupAi()
     ctx.roots.add(normalizePath(tmp))
     const sent: Array<{ type: string; message?: string }> = []
     const fakeSender = { isDestroyed: () => false, send: (_ch: string, e: unknown) => { sent.push(e as { type: string }) } }
-    const result = await invokeWithEvent(channels, 'ai:stream', { sender: fakeSender }, { messages: [{ role: 'user', content: 'hi' }] }, { provider: 'community' }, tmp)
-    expect(result).toBe('ai:stream')
-    expect(sent[0]).toMatchObject({ type: 'error' })
+    const result = await invokeWithEvent(channels, 'ai:stream', { sender: fakeSender }, { messages: [{ role: 'user', content: 'hi' }] }, tmp)
+    expect(result).toMatchObject({ outcome: 'error', message: '请先登录社区账号' })
+    expect(sent[0]).toMatchObject({ type: 'error', message: '请先登录社区账号' })
     expect(ctx.ai.streamActive).toBe(false)
     expect(ctx.ai.cancel).toBeNull()
   })
@@ -1108,11 +1074,41 @@ describe('createFeedbackChannel（M26-3 自纠闭环时序）', () => {
     expect(timeout).toBeNull()
   })
 
-  it('wait 挂起时反馈到达 → 立即唤醒并返回消息', async () => {
+  it('wait 挂起时反馈到达 → 短暂收集后返回消息', async () => {
     const ch = createFeedbackChannel()
     const pending = ch.wait(5000)
     expect(ch.receiver('第3行：血量超限')).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 120))
     expect(await pending).toBe('第3行：血量超限')
+  })
+
+  it('按写入工具 ID 等待全部质检，先到的空反馈不截断后续问题', async () => {
+    const ch = createFeedbackChannel()
+    expect(ch.receiver('', 'write-a')).toBe(true)
+    const pending = ch.wait(5000, ['write-a', 'write-b'])
+    let settled = false
+    void pending.then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(ch.receiver('第3行：血量超限', 'write-b')).toBe(true)
+    expect(await pending).toBe('第3行：血量超限')
+  })
+
+  it('挂起期间合并并发质检结果，空反馈不抢先结束修正输入', async () => {
+    const ch = createFeedbackChannel()
+    const pending = ch.wait(5000)
+    expect(ch.receiver('')).toBe(true)
+    expect(ch.receiver('第3行：血量超限')).toBe(true)
+    expect(ch.receiver('缺少单位 tank_a')).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(await pending).toBe('第3行：血量超限\n\n缺少单位 tank_a')
+  })
+
+  it('按工具 ID 等待时，abort 的无 ID 空反馈可立即唤醒', async () => {
+    const ch = createFeedbackChannel()
+    const pending = ch.wait(5000, ['write-a'])
+    expect(ch.receiver('')).toBe(true)
+    expect(await pending).toBe('')
   })
 
   it('wait 超时返回 null（渲染层无响应不阻塞流）', async () => {

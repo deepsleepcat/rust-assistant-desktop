@@ -31,7 +31,8 @@ function matchesQuery(name: string, relativePath: string, query: string): boolea
  * - hidden 语义与文件树一致；
  * - 用节点/结果/深度上限防超大项目阻塞主进程。
  */
-export async function searchProjectFiles(rootPath: string, rawQuery: string, showHidden: boolean): Promise<ProjectSearchResult> {
+export async function searchProjectFiles(rootPath: string, rawQuery: string, showHidden: boolean, signal?: AbortSignal): Promise<ProjectSearchResult> {
+  signal?.throwIfAborted()
   const root = path.resolve(rootPath)
   const query = rawQuery.trim().replace(/\\/g, '/').toLowerCase()
   if (!query) return { entries: [], truncated: false }
@@ -67,7 +68,9 @@ export async function searchProjectFiles(rootPath: string, rawQuery: string, sho
       return { ...sorted(), truncated: true }
     }
 
+    signal?.throwIfAborted()
     for (const child of children) {
+      signal?.throwIfAborted()
       if (++scanned > MAX_SCANNED_ENTRIES) return { ...sorted(), truncated: true }
       if (!showHidden && child.name.startsWith('.')) continue
       // readdir 将 junction/symlink 标为 symbolicLink；搜索不跟随，避免根外枚举。

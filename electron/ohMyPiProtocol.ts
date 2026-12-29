@@ -1,6 +1,17 @@
-export interface DeepSeekConfig {
-  apiKey: string
-  model: string
+export const COMMUNITY_MODEL_PROVIDER = 'ohmytx-community'
+export const COMMUNITY_MODEL_ALIAS = 'assigned'
+
+export interface CommunityModel {
+  id: string
+  contextWindow?: number
+  maxTokens?: number
+  reasoning: boolean
+}
+
+export interface CommunityModelRuntime {
+  baseUrl: string
+  capability: string
+  model: CommunityModel
 }
 
 export interface RpcToolDefinition {

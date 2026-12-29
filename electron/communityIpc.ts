@@ -8,6 +8,7 @@ import type { RegisterHandler } from './ipcTypes'
 import type { CommunityRequest, CommunityResponse } from '../src/types/bridge'
 import { getConfiguredCommunityOrigin, validateCommunityOrigin } from './communityOrigin'
 import { cloudBagUploadTimeoutMs } from './cloudbagTree'
+import { communityFetch } from './communityFetch'
 
 /**
  * 超限文案：区分「桌面端本地上限」与「服务端响应过大」。
@@ -187,7 +188,7 @@ export function registerCommunityIpc(ctx: IpcContext, ipc: RegisterHandler): voi
         if (trustedUrl.hostname !== trustedHost || (trustedUrl.protocol !== 'https:' && trustedUrl.hostname !== 'localhost')) {
           throw new Error('云仓库服务器地址不受信任')
         }
-        return fetch(trustedUrl, { method: request.method, headers: requestHeaders, body, signal: controller.signal, redirect: 'error' })
+        return communityFetch(trustedUrl, { method: request.method, headers: requestHeaders, body, signal: controller.signal, redirect: 'error' })
       }
       const response = request.authenticated
         ? await (ctx.communityAuth?.withCredential((credential) => perform(credential)) ?? Promise.reject(new Error('云仓库登录已失效')))

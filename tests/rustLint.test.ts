@@ -1,7 +1,8 @@
 import { setDiagnostics } from '@codemirror/lint'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { readEditorDiagnosticCounts, readEditorProblemGroups } from '../src/features/editor/EditorMirror'
+import { editorProblemReference, readEditorDiagnosticCounts, readEditorProblemGroups } from '../src/features/editor/EditorMirror'
+import { semanticIssuesToDiagnostics } from '../src/features/editor/semanticChecks'
 import { lintIniText, semanticInputContent, stripInlineComment, validateValue } from '../src/features/editor/rustLint'
 import type { ValueTypeInfo } from '../src/services/codeData'
 
@@ -33,6 +34,33 @@ it('问题按当前行归组，保留重叠提示及各自的定位范围', () =
     { line: 3, problems: [{ from: 14, to: 16, severity: 'warning', message: '下一行' }] },
   ])
   expect(readEditorProblemGroups(shifted.update(setDiagnostics(shifted, [])).state)).toEqual([])
+})
+
+it('从有重叠问题的当前编辑器行引用指定语义诊断，保留规则、证据和建议', () => {
+  const content = '[core]\nmaxHp: -25\nprice: 100'
+  const state = EditorState.create({ doc: content })
+  const semantic = semanticIssuesToDiagnostics(content, [{
+    line: 2, severity: 'warning', message: '生命值必须为正',
+    ruleId: 'positiveCoreStats', suggestion: '填入正数', evidence: 'maxHp: -25',
+  }])
+  const reported = state.update(setDiagnostics(state, [
+    ...semantic,
+    { from: 14, to: 17, severity: 'error', message: '该值不合法' },
+  ])).state
+  const shifted = reported.update({ changes: { from: 0, insert: '# 草稿\n' } }).state
+  const [{ line, problems }] = readEditorProblemGroups(shifted)
+  expect(line).toBe(3)
+  expect(problems).toHaveLength(2)
+  const semanticProblem = problems.find((problem) => problem.message === '生命值必须为正')!
+  expect(editorProblemReference(shifted, 'units/tank.ini', semanticProblem)).toEqual({
+    path: 'units/tank.ini', startLine: 3, endLine: 3, content: 'maxHp: -25',
+    diagnostic: { severity: 'warning', message: '生命值必须为正', ruleId: 'positiveCoreStats', suggestion: '填入正数', evidence: 'maxHp: -25' },
+  })
+  const baseProblem = problems.find((problem) => problem.message === '该值不合法')!
+  expect(editorProblemReference(shifted, 'units/tank.ini', baseProblem)).toEqual({
+    path: 'units/tank.ini', startLine: 3, endLine: 3, content: 'maxHp: -25',
+    diagnostic: { severity: 'error', message: '该值不合法' },
+  })
 })
 
 /** 测试用最小数据源 */

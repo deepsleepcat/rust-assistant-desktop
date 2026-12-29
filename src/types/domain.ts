@@ -29,7 +29,7 @@ export interface BackgroundSettings {
 
 /** M29：工作区布局持久化（可拖动分隔条的比例/折叠状态；左/右主栏宽度沿用 leftWidth/rightWidth） */
 export interface WorkbenchLayoutSettings {
-  /** 右栏内部「对话列表」比例（0-1；0.38 = 38%），消息区占剩余 */
+  /** 右栏内部「对话列表」比例（0-1；0.28 = 28%），消息区占剩余 */
   rightARatio: number
   /** 右栏「对话列表」折叠 */
   rightACollapsed: boolean
@@ -59,13 +59,8 @@ export interface AppSettings {
   background: BackgroundSettings
   /** 是否启用中文翻译显示层 */
   translateMode: boolean
-  /** AI 设置（M4；Key 本体只存主进程 safeStorage，这里只有「已配置」标志） */
   ai: {
-    provider: 'deepseek' | 'community'
-    deepseekKeyConfigured: boolean
-    deepseekModel: string
     communityEndpoint: string
-    communityModel: string
   }
   /** 编辑器字体族名称 */
   fontFamily: string
@@ -118,13 +113,68 @@ export interface ProjectInfo {
 
 export type MessageRole = 'user' | 'assistant' | 'system'
 
-/** 对话中的一条消息；可引用某个文件的具体行 */
-export interface ConversationMessage {
+export interface AiEditorDiagnostic {
+  severity: 'error' | 'warning' | 'info' | 'hint'
+  message: string
+  ruleId?: string
+  suggestion?: string
+  evidence?: string
+}
+
+/** AI 消息携带的编辑器引用（附加时的选区或诊断快照，不代表磁盘状态）。 */
+export interface AiEditorReference {
+  kind?: undefined
+  path: string
+  startLine: number
+  endLine: number
+  content: string
+  diagnostic?: AiEditorDiagnostic
+  /** 显式引用光标所在节；过长时只附带开头，并保留实际行范围。 */
+  section?: { name: string; truncated?: true }
+}
+
+/** 已完成的一条模组磁盘检查。不含源码摘录，也不补造未知行号。 */
+export interface AiModCheckReference {
+  kind: 'modCheck'
+  source: '单位检查' | '运行前检查' | '质量报告' | '配置诊断'
+  severity: 'error' | 'warning' | 'info'
+  message: string
+  locations: readonly { path: string; line?: number; column?: number }[]
+  omittedLocations?: number
+  ruleId?: string
+  suggestion?: string
+}
+
+/** 用户选中的一条磁盘搜索结果，只代表搜索当时的证据。 */
+export type AiDiskSearchReference = {
+  kind: 'diskSearch'
+  query: string
+  path: string
+} & (
+  | { mode: 'path'; match?: never }
+  | { mode: 'text' | 'unitName' | 'unitReference'; match: { line: number; text: string; section?: string } }
+)
+
+export type AiContextReference = AiEditorReference | AiModCheckReference | AiDiskSearchReference
+
+export interface AiMessageReferences {
+  /** 单条引用，兼容此前保存的对话。 */
+  contextReference?: AiContextReference
+  /** 同一消息明确附加的多个引用，按加入顺序。 */
+  contextReferences?: readonly AiContextReference[]
+}
+
+/** 对话中的一条消息；可引用一个或多个文件的具体行。 */
+export interface ConversationMessage extends AiMessageReferences {
   id: string
   role: MessageRole
   content: string
   /** AI 思考过程（DeepSeek V4 思考型模型的 reasoning，界面灰色显示） */
   reasoning?: string
+  /** 终态由主进程确认后写入；停止时仍保留已生成的部分回复 */
+  outcome?: 'completed' | 'stopped' | 'error'
+  /** 有部分回复时单独保存失败原因，不拼进回复正文或转发给模型。 */
+  outcomeDetail?: string
   refPath?: string
   refStartLine?: number
   refEndLine?: number
@@ -138,6 +188,10 @@ export interface ToolEvent {
   name: string
   /** 工具参数（界面展示路径等信息） */
   args?: Record<string, unknown>
+  /** oh-my-pi RPC 的工具调用 ID，用于精确配对 start/end */
+  toolCallId?: string
+  /** 所属 assistant 消息 ID，用于跨工具分组 */
+  assistantMessageId?: string
   summary?: string
   ok?: boolean
   createdAt: number
@@ -147,8 +201,22 @@ export interface ToolEvent {
   snapshotId?: string
   /** 快照被跳过（文件过大等）：本次写入不可撤销 */
   snapshotSkipped?: boolean
+  /** 用户随后恢复过同一文件。保留原写入事实，不将其视为当前磁盘状态。 */
+  restoredAfter?: 'version' | 'deleted'
   /** 写盘后自动质检结果（仅 writeFile 成功且发现问题时填充） */
   lint?: import('./ai').AiLintItem[]
+  /** 只读配置检查返回的可定位磁盘诊断。 */
+  rustDiagnostics?: import('./ai').AiRustDiagnostics
+  /** 图片与音效检查的计数及配置行号。 */
+  unitAssetCheck?: import('./ai').AiUnitAssetCheck
+  /** 按文件名搜索得到的项目相对路径。 */
+  projectFileSearch?: import('./ai').AiProjectFileSearch
+  /** 搜索磁盘文本得到的项目文件及行号。 */
+  projectTextSearch?: import('./ai').AiProjectTextSearch
+  unitTemplateTrace?: import('./ai').AiUnitTemplateTrace
+  sectionOutline?: import('./ai').AiSectionOutline
+  /** 真正返回给模型的磁盘读取范围，不含文件正文。 */
+  diskRead?: import('./ai').AiDiskRead
 }
 
 /** 一段 AI 对话，永远属于某一个项目 */

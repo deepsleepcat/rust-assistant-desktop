@@ -96,13 +96,14 @@ export function replacePathPrefix(path: string, target: string, replacement: str
  * 曾因漏抄 translationRepair 两个字段导致导入项目残留上个项目的修复结果——串数据）。
  * activeConversationId 的恢复值（selectProject 从历史取）由调用方在展开后覆盖。 */
 export function resetProjectWorkspaceState(): Pick<WorkspaceStore,
-  'openTabs' | 'activeTabId' | 'treeRoot' | 'treeError' | 'activeConversationId' |
+  'openTabs' | 'activeTabId' | 'editorSelection' | 'treeRoot' | 'treeError' | 'activeConversationId' |
   'modCheckResult' | 'modPreflight' | 'optimizeItems' | 'optimizeError' | 'translationRepairItems' |
   'translationRepairError' | 'modDialog' | 'modReport' | 'modReportOpen' | 'modReportError' | 'modReportProgress'
 > {
   return {
     openTabs: [],
     activeTabId: null,
+    editorSelection: null,
     treeRoot: null,
     treeError: null,
     activeConversationId: null,

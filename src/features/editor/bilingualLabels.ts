@@ -144,6 +144,15 @@ export const bilingualLabels = [bilingualGutterLines, EditorView.theme({
   '.cm-gutterElement.cm-bilingual-line': {
     transform: 'translateY(calc(var(--cm-annotation-size) * 1.2 + 3px))',
   },
+  // 折叠 gutter 的事件处理按 gutter 行元素自身的位置判定行号；只移动箭头文字，
+  // 不移动命中区域，否则点在箭头上会被算到下面一行。
+  '.cm-foldGutter .cm-gutterElement.cm-bilingual-line': {
+    transform: 'none',
+  },
+  '.cm-foldGutter .cm-gutterElement.cm-bilingual-line > span': {
+    display: 'inline-block',
+    transform: 'translateY(calc(var(--cm-annotation-size) * 1.2 + 3px))',
+  },
   '.cm-bilingual-key': {
     display: 'inline-block',
     position: 'relative',

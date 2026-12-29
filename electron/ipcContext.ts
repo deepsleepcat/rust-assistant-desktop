@@ -5,7 +5,6 @@
  */
 import type { App, Dialog, Shell, WebContents } from 'electron'
 import type { JsonStore } from './store'
-import { COMMUNITY_AUTH_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY, type SecureCredentials } from './secureCredentials'
 import type { CommunityAuthService } from './communityAuth'
 import { createKnowledgePack } from './knowledgePack'
 import type { AiApprovalResponse } from '../src/types/ai'
@@ -53,7 +52,15 @@ export interface IpcContext {
     streamActive: boolean
     cancel: { current: boolean; abort?: () => void } | null
     /** M26-3 自纠闭环：当前流的质检反馈接收器（ai:feedback → 当前流；无流时返回 false） */
-    feedbackReceiver: ((message: string) => boolean) | null
+    feedbackReceiver: ((message: string, toolCallId?: string) => boolean) | null
+    /** 当前运行的身份与权威完成边界；停止请求不会提前清除此对象 */
+    activeRun: {
+      requestId: string
+      cancelled: { current: boolean; abort?: () => void }
+      stopRequested: boolean
+      completion: Promise<void>
+      finish: () => void
+    } | null
   }
   /** Electron 对话框（测试注入假实现） */
   dialog: Pick<Dialog, 'showOpenDialog' | 'showSaveDialog' | 'showMessageBox'>
@@ -84,8 +91,6 @@ export interface IpcContext {
   cloudbagRestores: Set<string>
   /** 设备配对认证（主进程私有令牌；渲染层只拿公开状态） */
   communityAuth: CommunityAuthService | null
-  /** DeepSeek API Key（safeStorage 加密存储；渲染层只拿「已配置」状态，永不见 Key 本身） */
-  deepSeekCredentials: SecureCredentials | null
 }
 
 /** 组装上下文：外部传入真实/假能力，可变状态在此初始化 */
@@ -100,7 +105,6 @@ export function createIpcContext(deps: {
   /** M42：跑 .js 入口 DLC 的 JS 运行时；缺省用当前进程可执行文件（生产=Electron 二进制） */
   nodeRuntime?: string
   communityAuth?: CommunityAuthService | null
-  deepSeekCredentials?: SecureCredentials | null
 }): IpcContext {
   return {
     ...deps,
@@ -113,12 +117,10 @@ export function createIpcContext(deps: {
     musicSources: new Set<string>(),
     importedDirs: new Set<string>(),
     lifecycle: { quitting: false, flushResolve: null, flushConfirmTimer: null, closeFlushTimer: null, closeFlushResolve: null },
-    ai: { pendingApproval: null, pendingLspApproval: null, streamActive: false, cancel: null, feedbackReceiver: null },
+    ai: { pendingApproval: null, pendingLspApproval: null, streamActive: false, cancel: null, feedbackReceiver: null, activeRun: null },
     cloudbagRestores: new Set<string>(),
     communityAuth: deps.communityAuth ?? null,
-    deepSeekCredentials: deps.deepSeekCredentials ?? null,
   }
 }
 
-export { COMMUNITY_AUTH_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY }
 export type { WebContents }

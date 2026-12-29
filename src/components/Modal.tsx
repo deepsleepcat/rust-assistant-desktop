@@ -103,14 +103,16 @@ export function ConfirmDialog() {
  * 外层只做「有审批就渲染」；内层以 key=请求 id 重挂载，展开状态随每次请求重置。 */
 export function ApprovalDialog() {
   const pendingApproval = useWorkspaceStore((s) => s.pendingApproval)
+  const aiStopping = useWorkspaceStore((s) => s.aiStopping)
   const respondApproval = useWorkspaceStore((s) => s.respondApproval)
   if (!pendingApproval) return null
-  return <ApprovalDialogInner key={pendingApproval.id} req={pendingApproval} respondApproval={respondApproval} />
+  return <ApprovalDialogInner key={pendingApproval.id} req={pendingApproval} respondApproval={respondApproval} aiStopping={aiStopping} />
 }
 
 function ApprovalDialogInner({
   req,
   respondApproval,
+  aiStopping,
 }: {
   req: {
     id: string
@@ -123,6 +125,7 @@ function ApprovalDialogInner({
     newFile?: boolean
   }
   respondApproval: (approved: boolean) => Promise<void>
+  aiStopping: boolean
 }) {
   // diff 不长（≤80 行）默认展开，超长默认收起
   const [diffOpen, setDiffOpen] = useState((req.diff?.length ?? 0) <= 80)
@@ -194,8 +197,8 @@ function ApprovalDialogInner({
           )}
         </div>
         <div className="modal-footer">
-          <button className="btn" onClick={() => void respondApproval(false)}>拒绝</button>
-          <button className="btn primary" onClick={() => void respondApproval(true)}>允许写入</button>
+          <button className="btn" disabled={aiStopping} onClick={() => void respondApproval(false)}>拒绝</button>
+          <button className="btn primary" disabled={aiStopping} onClick={() => void respondApproval(true)}>允许写入</button>
         </div>
       </div>
     </div>
@@ -204,14 +207,16 @@ function ApprovalDialogInner({
 
 export function LspApprovalDialog() {
   const request = useWorkspaceStore((s) => s.pendingLspApproval)
+  const aiStopping = useWorkspaceStore((s) => s.aiStopping)
   const respond = useWorkspaceStore((s) => s.respondLspApproval)
   if (!request) return null
-  return <LspApprovalDialogInner key={request.id} request={request} respond={respond} />
+  return <LspApprovalDialogInner key={request.id} request={request} respond={respond} aiStopping={aiStopping} />
 }
 
 function LspApprovalDialogInner({
   request,
   respond,
+  aiStopping,
 }: {
   request: {
     id: string
@@ -231,16 +236,18 @@ function LspApprovalDialogInner({
     risk: string
   }
   respond: (approved: boolean) => Promise<void>
+  aiStopping: boolean
 }) {
   return (
     <Modal
       title="AI 请求启动语言服务"
-      onClose={() => void respond(false)}
+      onClose={() => { if (!aiStopping) void respond(false) }}
+      closeDisabled={aiStopping}
       spacious
       footer={
         <>
-          <button className="btn" onClick={() => void respond(false)}>拒绝</button>
-          <button className="btn primary" onClick={() => void respond(true)}>仅本次允许</button>
+          <button className="btn" disabled={aiStopping} onClick={() => void respond(false)}>拒绝</button>
+          <button className="btn primary" disabled={aiStopping} onClick={() => void respond(true)}>仅本次允许</button>
         </>
       }
     >

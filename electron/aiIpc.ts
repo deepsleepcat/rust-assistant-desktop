@@ -1,6 +1,6 @@
 /**
  * AI 服务 IPC（M40 巨型文件拆分批次 B4）：
- * 检查 / 审批 / 中止 / 历史 / 流式对话 / DeepSeek 密钥保管。
+ * 检查 / 审批 / 中止 / 历史 / 流式对话。
  * 跨通道状态（ctx.ai）与反馈通道（createFeedbackChannel）都在本域。
  */
 import fs from 'node:fs/promises'
@@ -10,9 +10,10 @@ import type { WebContents } from 'electron'
 import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
 import { isAnyPlatformAbsolute, normalizePath } from './paths'
-import { checkCommunity, checkDeepSeek, communityInfo, streamAgent } from './ai'
+import { streamAgent } from './ai'
+import { checkCommunityModel, communityAiError, openCommunityModel } from './communityAi'
 import { getHistory } from './aiHistory'
-import type { AiApprovalResponse, AiChatParams, AiSettings } from '../src/types/ai'
+import { AI_CHAT_MAX_BODY_CHARS, AI_CHAT_MAX_MESSAGES, type AiApprovalResponse, type AiChatParams } from '../src/types/ai'
 import { requireInsideRoot, requireRealInsideRoot } from './projectTrust'
 
 /** AI 历史路径校验：rootPath 必须已登记，relPath 必须相对且解析后在项目根内 */
@@ -31,102 +32,103 @@ function requireHistoryRelPath(ctx: IpcContext, rootPath: unknown, relPath: unkn
 }
 
 /** M26-3 自纠闭环：质检反馈通道（队列 + 单等待槽）。
- * - receiver：渲染层 ai:feedback 投递；等待中直接唤醒，否则入队（上限 16 条防恶意塞爆）；
- * - wait：优先取队列（多条拼接为一次修正输入），否则挂起等待（超时/被唤醒返回 null/消息）；
- * - 被唤醒后晚到的消息入队即弃（本地队列，流结束丢弃，不跨流）。 */
+ * - receiver：渲染层 ai:feedback 投递；等待中收集，否则入队（上限 16 条）；
+ * - wait：按工具 ID 等齐本轮成功写入的质检结果；旧式无 ID 调用短暂合并并发反馈；
+ * - 流结束后不跨流保留。 */
 export function createFeedbackChannel(): {
-  receiver: (msg: string) => boolean
-  wait: (timeoutMs: number) => Promise<string | null>
+  receiver: (msg: string, toolCallId?: string) => boolean
+  wait: (timeoutMs: number, expectedToolCallIds?: string[]) => Promise<string | null>
 } {
-  const queue: string[] = []
-  let waiter: ((msg: string | null) => void) | null = null
+  type Feedback = { message: string; toolCallId?: string }
+  const queue: Feedback[] = []
+  let waiter: ((feedback: Feedback | null) => void) | null = null
   return {
-    receiver: (msg) => {
+    receiver: (message, toolCallId) => {
+      const feedback = { message, ...(toolCallId ? { toolCallId } : {}) }
       if (waiter) {
-        const w = waiter
-        waiter = null
-        w(msg)
+        waiter(feedback)
         return true
       }
       if (queue.length < 16) {
-        queue.push(msg)
+        queue.push(feedback)
         return true
       }
       return false // 队列满：丢弃（尽力而为，渲染层忽略返回值）
     },
-    wait: (timeoutMs) => {
-      if (queue.length > 0) return Promise.resolve(queue.splice(0).join('\n\n'))
+    wait: (timeoutMs, expectedToolCallIds) => {
+      const expected = expectedToolCallIds ? [...new Set(expectedToolCallIds)] : null
+      const received = new Map<string, string>()
+      const unscoped: string[] = []
+      const collect = (feedback: Feedback) => {
+        if (expected) {
+          if (feedback.toolCallId && expected.includes(feedback.toolCallId)) received.set(feedback.toolCallId, feedback.message)
+        } else {
+          unscoped.push(feedback.message)
+        }
+      }
+      for (const feedback of queue.splice(0)) collect(feedback)
+      const format = () => {
+        const messages = expected ? expected.map((id) => received.get(id) ?? '') : unscoped
+        return messages.filter((message) => message.trim()).join('\n\n')
+      }
+      const isComplete = () => expected ? expected.every((id) => received.has(id)) : unscoped.length > 0
+      if (isComplete()) return Promise.resolve(format())
       if (waiter) {
-        waiter(null)
+        const previous = waiter
         waiter = null
+        previous(null)
       }
       return new Promise((resolve) => {
-        const timer = setTimeout(() => {
+        let collectTimeout: ReturnType<typeof setTimeout> | null = null
+        const finish = (timedOut: boolean) => {
           waiter = null
-          resolve(null)
-        }, timeoutMs)
-        waiter = (msg) => {
-          clearTimeout(timer)
-          resolve(msg)
+          if (collectTimeout) clearTimeout(collectTimeout)
+          const hasReceived = expected ? received.size > 0 : unscoped.length > 0
+          resolve(hasReceived ? format() : timedOut ? null : '')
+        }
+        const timeout = setTimeout(() => finish(true), timeoutMs)
+        waiter = (feedback) => {
+          if (feedback === null) {
+            clearTimeout(timeout)
+            finish(true)
+            return
+          }
+          if (expected && !feedback.toolCallId && !feedback.message.trim()) {
+            // ai:stream:abort 唤醒当前等待；取消检查会在调用方决定终态。
+            clearTimeout(timeout)
+            finish(false)
+            return
+          }
+          collect(feedback)
+          if (expected) {
+            if (isComplete()) {
+              clearTimeout(timeout)
+              finish(false)
+            }
+          } else {
+            // Legacy callers lack tool IDs; allow nearby async file scans to report
+            // together without letting an early empty result hide a later issue.
+            if (collectTimeout) clearTimeout(collectTimeout)
+            collectTimeout = setTimeout(() => {
+              clearTimeout(timeout)
+              finish(false)
+            }, 100)
+          }
         }
       })
     },
   }
 }
 
-/** AI 服务：检查 / 审批 / 中止 / 历史 / 流式对话 / DeepSeek 密钥保管 */
 export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
-  /** 读取已保存的 DeepSeek Key（safeStorage 解密；未配置返回空串） */
-  async function resolveDeepSeekKey(): Promise<string> {
-    if (!ctx.deepSeekCredentials) return ''
-    return (await ctx.deepSeekCredentials.withCredential((key) => key)) ?? ''
-  }
-
-  ipc('ai:check', async (_event, settings: AiSettings) => {
-    if (settings.provider === 'deepseek') {
-      // Key 只存在主进程安全存储里；渲染层 settings 不再携带（防明文落盘/回传）
-      return checkDeepSeek({ apiKey: await resolveDeepSeekKey(), model: settings.deepseekModel })
-    }
-    if (settings.provider === 'community') {
-      // 社区 AI 未上线：主进程持有令牌，渲染层无 token 可传；直接走「即将上线」分支
-      return checkCommunity({ endpoint: settings.communityEndpoint, token: '' })
-    }
-    return { ok: false, message: '未知的 AI 提供者' }
-  })
-
-  // DeepSeek API Key 保管：保存/查询/清除。Key 本体只进 safeStorage，任何响应都不回传。
-  ipc('ai:credential:save', async (_event, key: unknown) => {
-    if (!ctx.deepSeekCredentials) throw new Error('系统安全凭据存储不可用')
-    if (typeof key !== 'string' || !key.trim()) throw new Error('API Key 不能为空')
-    await ctx.deepSeekCredentials.saveCredential(key)
-    return { ok: true }
-  })
-
-  ipc('ai:credential:status', async () => {
-    if (!ctx.deepSeekCredentials) return { configured: false }
-    return { configured: await ctx.deepSeekCredentials.hasCredential() }
-  })
-
-  ipc('ai:credential:clear', async () => {
-    if (!ctx.deepSeekCredentials) return { ok: false }
-    await ctx.deepSeekCredentials.clearCredential()
-    return { ok: true }
-  })
-
-  ipc('ai:info', async () => {
-    return {
-      providers: [
-        { type: 'deepseek', name: 'DeepSeek', description: '使用你自己的 DeepSeek API Key', available: true, models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
-        { ...communityInfo(), description: '我们提供的社区 AI 服务（即将上线）' },
-      ],
-    }
-  })
+  ipc('ai:check', () => checkCommunityModel(ctx.communityAuth))
 
   // AI 审批：界面响应写文件请求（resolver 由 ai:stream 的 beforeToolCall 挂起等待）。
   // 审批与互斥锁都归属「当前活动流」：旧流结束的 finally 只在仍持有所有权时清理，
   // 防止 abort 后新流的状态被旧流 finally 踩踏
   ipc('ai:approval:respond', (_event, response: AiApprovalResponse) => {
     // L6：只接受「当前待审批请求」的响应；过期弹窗/旧请求的响应一律忽略。
+    if (response?.requestId && ctx.ai.activeRun?.requestId !== response.requestId) return false
     // 返回是否被接受——渲染层据此提示「审批已过期」，避免 120s 边缘点击被静默忽略
     if (ctx.ai.pendingApproval && response && typeof response.id === 'string' && response.id === ctx.ai.pendingApproval.id) {
       ctx.ai.pendingApproval.resolve(response)
@@ -141,35 +143,36 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
     return false
   })
 
-  // 渲染层看门狗触发后中止当前流：置流级取消标志（旧流事件静默 + 工具调用全拒 +
-  // AbortController 硬停止在途模型请求），拒绝在途审批、释放 AI 锁
-  ipc('ai:stream:abort', () => {
-    if (!ctx.ai.streamActive || !ctx.ai.cancel) return { aborted: false }
-    ctx.ai.cancel.current = true
-    ctx.ai.cancel.abort?.() // 硬停止：中断在途模型请求（停止计费）
-    ctx.ai.cancel = null
-    // 唤醒质检反馈等待（空串 = 不修正）+ 清掉接收器（防残留窗口吞掉新流前的消息）
+  // 只发停止请求，不提前释放锁；ai:stream 的返回值经过 finally 后才是权威终态。
+  ipc('ai:stream:abort', (_event, requestId?: unknown) => {
+    const run = ctx.ai.activeRun
+    if (!run || (typeof requestId === 'string' && requestId !== run.requestId)) return { aborted: false }
+    if (run.stopRequested) return { aborted: true, requestId: run.requestId }
+    run.stopRequested = true
+    run.cancelled.current = true
+    run.cancelled.abort?.()
     ctx.ai.feedbackReceiver?.('')
-    ctx.ai.feedbackReceiver = null
     if (ctx.ai.pendingApproval) {
-      ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
+      ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false, requestId: run.requestId })
       ctx.ai.pendingApproval = null
     }
     if (ctx.ai.pendingLspApproval) {
       ctx.ai.pendingLspApproval.resolve(false)
       ctx.ai.pendingLspApproval = null
     }
-    ctx.ai.streamActive = false
-    return { aborted: true }
+    return { aborted: true, requestId: run.requestId }
   })
 
   // M26-3 自纠闭环：渲染层写后质检结果回传（空串 = 无问题）。
   // 只投递给「当前活动流」的等待窗口；无流/已结束返回 false（渲染层忽略）。
   // 消息上限 8KB：防恶意渲染层塞大文本进模型上下文（有费用）
-  ipc('ai:feedback', (_event, message: unknown) => {
-    if (typeof message !== 'string' || message.length > 8 * 1024) throw new Error('参数错误')
+  ipc('ai:feedback', (_event, message: unknown, requestId?: unknown, toolCallId?: unknown) => {
+    if (typeof message !== 'string' || message.length > 8 * 1024 || (toolCallId !== undefined && typeof toolCallId !== 'string')) {
+      throw new Error('参数错误')
+    }
+    if (typeof requestId === 'string' && ctx.ai.activeRun?.requestId !== requestId) return false
     if (!ctx.ai.feedbackReceiver) return false
-    return ctx.ai.feedbackReceiver(message)
+    return ctx.ai.feedbackReceiver(message, typeof toolCallId === 'string' ? toolCallId : undefined)
   })
 
   // AI 修改历史（任务 2）：快照在 writeFile 工具内记录（rustAgentTools），
@@ -212,35 +215,37 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
     return { ok: true }
   })
 
-  ipc('ai:stream', async (event: { sender: { isDestroyed(): boolean; send(channel: string, data: unknown): void } }, params: AiChatParams, settings: AiSettings, projectRoot: unknown) => {
+  ipc('ai:stream', async (event: { sender: { isDestroyed(): boolean; send(channel: string, data: unknown): void } }, params: AiChatParams, projectRoot: unknown) => {
     if (ctx.ai.streamActive) throw new Error('已有 AI 请求正在处理，请稍候再试')
+    const requestId = typeof params?.requestId === 'string' && params.requestId ? params.requestId : randomUUID()
+    params = { ...params, requestId }
     ctx.ai.streamActive = true
-    // 每次流独立的取消标志：abort 只影响本流，新流不受旧流状态影响
-    const cancelled: { current: boolean; abort?: () => void } = { current: false }
+    const inferenceAbort = new AbortController()
+    const cancelled: { current: boolean; abort?: () => void } = { current: false, abort: () => inferenceAbort.abort() }
     ctx.ai.cancel = cancelled
-    // M26-3 自纠闭环：本流的质检反馈等待窗口（渲染层 ai:feedback 投递到这里）
+    let finishRun!: () => void
+    const completion = new Promise<void>((resolve) => { finishRun = resolve })
+    const run = { requestId, cancelled, stopRequested: false, completion, finish: finishRun }
+    ctx.ai.activeRun = run
     const feedbackChannel = createFeedbackChannel()
     ctx.ai.feedbackReceiver = feedbackChannel.receiver
-    // 主进程总时长兜底（15 分钟）：渲染层看门狗是 5 分钟无事件；若渲染层崩溃/关闭，
-    // 旧流会永远占着 AI 锁——此处强制置取消 + 释放锁（工具全拒、事件静默，无副作用）
-    const hardKill = setTimeout(() => {
-      if (ctx.ai.cancel !== cancelled) return // 已被 abort/结束：跳过
+    const requestStop = () => {
+      if (ctx.ai.activeRun !== run) return
+      run.stopRequested = true
       cancelled.current = true
-      cancelled.abort?.() // 硬停止在途模型请求
-      ctx.ai.cancel = null
-      // 唤醒质检反馈等待（空串 = 不修正），避免 finally 被等待卡住、AI 锁迟迟不释放
+      cancelled.abort?.()
       ctx.ai.feedbackReceiver?.('')
-      ctx.ai.feedbackReceiver = null
       if (ctx.ai.pendingApproval) {
-        ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
+        ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false, requestId })
         ctx.ai.pendingApproval = null
       }
       if (ctx.ai.pendingLspApproval) {
         ctx.ai.pendingLspApproval.resolve(false)
         ctx.ai.pendingLspApproval = null
       }
-      ctx.ai.streamActive = false
-    }, 15 * 60 * 1000)
+    }
+    // 主进程总时长兜底：请求停止但仍等待 ai:stream 的 finally，避免伪造已清理状态。
+    const hardKill = setTimeout(requestStop, 15 * 60 * 1000)
     let destroyCleanup: () => void = () => undefined
     try {
       const sender = event.sender
@@ -248,16 +253,7 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
       const channel = 'ai:stream'
       const senderWithEvents = sender as unknown as WebContents
       const rejectPendingApprovals = () => {
-        cancelled.current = true
-        cancelled.abort?.()
-        if (ctx.ai.pendingApproval) {
-          ctx.ai.pendingApproval.resolve({ id: ctx.ai.pendingApproval.id, approved: false })
-          ctx.ai.pendingApproval = null
-        }
-        if (ctx.ai.pendingLspApproval) {
-          ctx.ai.pendingLspApproval.resolve(false)
-          ctx.ai.pendingLspApproval = null
-        }
+        requestStop()
       }
       const canObserveDestroy = typeof senderWithEvents.once === 'function'
       if (canObserveDestroy) {
@@ -271,26 +267,34 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
       }
       // 消息体上限：恶意渲染层可传超大历史（内存 + API 费用）；200 条 / 2MB
       const messages = Array.isArray(params?.messages) ? params.messages : []
-      if (messages.length > 200) throw new Error('对话历史过长（超过 200 条），请新建对话')
+      if (messages.length > AI_CHAT_MAX_MESSAGES) throw new Error(`对话历史过长（超过 ${AI_CHAT_MAX_MESSAGES} 条），请新建对话`)
       let totalChars = 0
       for (const m of messages) {
         if (m && typeof m === 'object' && 'content' in m) totalChars += String((m as { content: unknown }).content ?? '').length
       }
-      if (totalChars > 2 * 1024 * 1024) throw new Error('对话历史过大（超过 2MB），请新建对话')
-      if (settings.provider === 'deepseek') {
-        const deepSeekApiKey = await resolveDeepSeekKey()
-        if (!deepSeekApiKey) throw new Error('尚未配置 DeepSeek API Key，请先在设置 → AI 中保存密钥')
-        await streamAgent(
+      if (totalChars > AI_CHAT_MAX_BODY_CHARS) throw new Error('对话历史过大（超过 2MB），请缩短本次输入')
+      let communityModel: Awaited<ReturnType<typeof openCommunityModel>>
+      try {
+        communityModel = await openCommunityModel(ctx.communityAuth, inferenceAbort.signal)
+      } catch (error) {
+        if (cancelled.current) return { requestId, outcome: 'stopped' }
+        const message = communityAiError(error)
+        if (!sender.isDestroyed()) sender.send(channel, { type: 'error', message, requestId })
+        return { requestId, outcome: 'error', message }
+      }
+      try {
+        if (cancelled.current) return { requestId, outcome: 'stopped' }
+        return await streamAgent(
           sender as unknown as WebContents,
           channel,
           params,
-          { apiKey: deepSeekApiKey, model: settings.deepseekModel },
+          communityModel.config,
           projectRoot,
           (id, resolve) => {
             // beforeToolCall 提供请求 id 与 resolve；approval:respond 按 id 匹配。
             // 本流已取消：新到的审批请求直接拒绝，不挂 UI
-            if (cancelled.current) {
-              resolve({ id, approved: false })
+            if (cancelled.current || ctx.ai.activeRun !== run) {
+              resolve({ id, approved: false, requestId })
               return () => undefined
             }
             ctx.ai.pendingApproval = { id, resolve }
@@ -303,7 +307,7 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
           cancelled,
           feedbackChannel,
           (id, resolve) => {
-            if (cancelled.current) {
+            if (cancelled.current || ctx.ai.activeRun !== run) {
               resolve(false)
               return () => undefined
             }
@@ -312,24 +316,25 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
               if (ctx.ai.pendingLspApproval?.id === id) ctx.ai.pendingLspApproval = null
             }
           },
+          communityModel.errorMessage,
         )
-      } else {
-        // 流已取消则不发送（与 emit 静默一致，防旧流 error 命中新流监听器）
-        if (!cancelled.current && !sender.isDestroyed()) sender.send(channel, { type: 'error', message: '社区 AI 服务即将上线' })
+      } finally {
+        communityModel.close()
       }
-      return channel
     } finally {
       destroyCleanup()
       clearTimeout(hardKill) // 流结束：取消强杀计时器
       // 所有权判断：只有本流仍是「当前活动流」时才清理全局状态——
       // abort 后用户已启动新流时，旧流的 finally 不能踩踏新流的审批/锁
-      if (ctx.ai.cancel === cancelled) {
+      if (ctx.ai.activeRun === run) {
         ctx.ai.cancel = null
         ctx.ai.streamActive = false
         ctx.ai.pendingApproval = null
         ctx.ai.pendingLspApproval = null
         ctx.ai.feedbackReceiver = null
+        ctx.ai.activeRun = null
       }
+      finishRun()
     }
   })
 }

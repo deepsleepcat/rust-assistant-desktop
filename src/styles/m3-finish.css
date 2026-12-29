@@ -39,7 +39,7 @@
 .suffix-chip {
   padding: 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px; corner-shape: round;
+  border-radius: 999px;
   background: var(--surface-1);
   color: var(--text-secondary);
   font: 500 11.5px var(--font-mono);
@@ -170,8 +170,7 @@
 .unitlib-row .unitlib-item { flex: 1; min-width: 0; }
 .unitlib-copy-btn { flex-shrink: 0; align-self: center; padding: 4px 8px; font-size: 12px; }
 
-/* ── M7 收藏列表（文件树下方） ───────────────────────── */
-.favorites { border-top: 1px solid var(--divider); padding: 6px 8px 4px; display: flex; flex-direction: column; gap: 4px; }
+.favorites { flex: 0 0 auto; border-bottom: 1px solid var(--divider); margin-inline: 6px; padding: 4px 8px 6px; display: flex; flex-direction: column; gap: 4px; }
 .favorites-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
 .favorites-count { margin-left: auto; font-size: 12px; color: var(--text-muted); background: var(--surface-1); border: 1px solid var(--divider); border-radius: 8px; padding: 0 6px; }
 .favorites-list { display: flex; flex-direction: column; gap: 1px; max-height: 130px; overflow-y: auto; }
@@ -194,12 +193,15 @@
   width: 40px;
   height: 22px;
   border: 1px solid var(--border);
-  border-radius: 999px; corner-shape: round;
+  border-radius: 999px;
   background: var(--surface-1);
   cursor: pointer;
   padding: 0;
   transition: background .18s ease, border-color .18s ease;
   flex-shrink: 0;
+}
+@supports (corner-shape: squircle) {
+  .switch { border-radius: 45% / 50%; }
 }
 .switch .knob {
   position: absolute;
@@ -297,7 +299,7 @@
 .diff-line.del { background: var(--danger-bg); color: var(--text-1); }
 .diff-line.omit { font-style: italic; color: var(--text-muted); justify-content: center; }
 .diff-mark { width: 14px; flex: none; user-select: none; opacity: .75; }
-.diff-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; corner-shape: round; background: var(--accent); color: var(--surface-0); font-size: 12px; font-weight: 600; }
+.diff-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--surface-0); font-size: 12px; font-weight: 600; }
 /* 工具卡片：撤销/历史操作区（flex-wrap 保证窄面板下换行） */
 .tool-card { flex-wrap: wrap; }
 .tool-card-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }

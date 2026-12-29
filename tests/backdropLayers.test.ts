@@ -8,7 +8,7 @@
  * 本测试锁定修复后的契约，防止回归。
  */
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const stylesDir = resolve(__dirname, '../src/styles')
@@ -39,6 +39,22 @@ describe('background veil tokens', () => {
     expect(opacityOf('--veil-editor')).toBeGreaterThan(opacityOf('--veil-panel'))
     expect(opacityOf('--veil-editor')).toBeGreaterThanOrEqual(80)
     expect(opacityOf('--veil-panel')).toBeLessThanOrEqual(85)
+  })
+})
+
+describe('continuous corner shape', () => {
+  it('applies squircle to elements and their generated outlines by default', () => {
+    expect(tokens).toMatch(/@supports\s*\(corner-shape:\s*squircle\)\s*\{\s*\*,\s*::before,\s*::after\s*\{\s*corner-shape:\s*squircle;/)
+    expect(app).toMatch(/::-webkit-scrollbar-thumb\s*\{[^}]*corner-shape:\s*squircle;/)
+    expect(desktop).toMatch(/\.desktop-frame::after\s*\{[^}]*corner-shape:\s*inherit;/)
+  })
+
+  it('only allows geometric circles to opt out of the default curve', () => {
+    for (const file of readdirSync(stylesDir).filter((name) => name.endsWith('.css'))) {
+      for (const [rule] of read(file).matchAll(/\{[^{}]*\bcorner-shape:\s*round\s*;[^{}]*\}/g)) {
+        expect(rule, file).toMatch(/\bborder-radius:\s*50%\s*;/)
+      }
+    }
   })
 })
 
@@ -125,11 +141,11 @@ describe('structure is separated by contrast, not dashed borders', () => {
   it('keeps inputs, focus rings, splitter feedback and error semantics intact', () => {
     expect(app).toContain('.project-search-wrap:focus-within { border-color: var(--accent)')
     expect(app).toContain('.editor-textarea:focus { box-shadow: inset 2px 0 var(--accent); }')
-    expect(app).toContain('.conv-input:focus { border-color: var(--accent)')
+    expect(app).toContain('.conv-input-area:focus-within { border-color: var(--accent)')
+    expect(app).toContain('.conv-history-search:focus-within { border-color: var(--accent)')
     expect(app).toContain('.tree-error {')
     expect(app).toContain('background: var(--danger-bg)')
     expect(layout).toMatch(/\.splitter:hover[^{]*{[^}]*var\(--splitter-hover\)/)
-    // 输入框边框没有被全局清零
-    expect(app).toMatch(/\.conv-input\s*{[^}]*border: 1px solid/)
+    expect(app).toMatch(/\.conv-input-area\s*{[^}]*border: 1px solid/)
   })
 })

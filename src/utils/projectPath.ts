@@ -27,3 +27,17 @@ export function normalizeOpenPath(rootPath: string, path: string): string {
   if (isAbsolutePath(path)) return path
   return joinProjectPath(rootPath, path)
 }
+
+/** Convert an absolute path inside the project to the forward-slash path used by AI tools. */
+export function relativeProjectPath(rootPath: string, filePath: string): string | null {
+  const root = rootPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  const file = filePath.replace(/\\/g, '/')
+  const prefix = `${root}/`
+  if (!file.toLowerCase().startsWith(prefix.toLowerCase())) return null
+  return file.slice(prefix.length)
+}
+
+/** 拼写归一化用于路径身份比较，不替代主进程的文件路径校验。 */
+export function normalizeProjectPathSpelling(path: string): string {
+  return path.replace(/\\/g, '/').split('/').filter((part) => part && part !== '.').join('/')
+}

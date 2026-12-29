@@ -1,17 +1,44 @@
-use std::collections::HashMap;
 use std::env;
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
 const DEFAULT_PORT: u16 = 27831;
 const DEFAULT_INTERVAL_MS: u64 = 150;
-const BATCH_WINDOW: Duration = Duration::from_millis(900);
-const PLAYBACK_COOLDOWN: Duration = Duration::from_secs(3);
-const GLOBAL_PLAYBACK_COOLDOWN: Duration = Duration::from_millis(1_200);
 const HOST: &str = "127.0.0.1";
+const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
+const BATCH_WINDOW: Duration = Duration::from_millis(250);
+const GLOBAL_PLAYBACK_COOLDOWN: Duration = Duration::from_millis(1_200);
+const POST_PLAYBACK_GAP: Duration = Duration::from_millis(300);
+const NORMAL_MAX_AGE: Duration = Duration::from_millis(1_800);
+const MAX_PENDING_DAMAGE: usize = 4;
+const LEGACY_MAX_MASK: u8 = 127;
+
+const PCM_RATE: usize = 24_000;
+const MAX_WAV_BYTES: u64 = 1024 * 1024;
+const MAX_CLIP_SECONDS: usize = 5;
+const MAX_ALERT_SAMPLES: usize = PCM_RATE * 6;
+const CLIP_GAP_SAMPLES: usize = PCM_RATE * 35 / 1_000;
+const PCM_PEAK_LIMIT: i16 = 4_096;
+
+const CATEGORIES: &[&str] = &[
+    "land",
+    "air",
+    "sea",
+    "amphibious",
+    "building",
+    "experimental",
+    "experimental_land",
+    "experimental_air",
+    "experimental_sea",
+    "experimental_amphibious",
+    "experimental_building",
+    "other",
+    "mixed",
+];
 
 #[derive(Debug)]
 struct Config {
@@ -19,107 +46,210 @@ struct Config {
     interval: Duration,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+enum Kind {
+    EnemySpotted = 1,
+    EnemyDamage = 2,
+    ConstructionComplete = 4,
+    UnitProduced = 8,
+    UnitDestroyed = 16,
+    EnemyDestroyed = 32,
+    AttackWave = 64, // Wire compatibility only; never playable.
+}
+
+impl Kind {
+    const ALL: [Self; 7] = [
+        Self::EnemySpotted,
+        Self::EnemyDamage,
+        Self::ConstructionComplete,
+        Self::UnitProduced,
+        Self::UnitDestroyed,
+        Self::EnemyDestroyed,
+        Self::AttackWave,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::EnemySpotted => "enemy_spotted",
+            Self::EnemyDamage => "enemy_damage",
+            Self::ConstructionComplete => "construction_complete",
+            Self::UnitProduced => "unit_produced",
+            Self::UnitDestroyed => "unit_destroyed",
+            Self::EnemyDestroyed => "enemy_destroyed",
+            Self::AttackWave => "attack_wave",
+        }
+    }
+
+    fn legacy_wav(self) -> Option<&'static str> {
+        match self {
+            Self::ConstructionComplete => Some("build_complete.wav"),
+            Self::UnitProduced => Some("unit_produced.wav"),
+            Self::EnemyDamage => Some("enemy_damage.wav"),
+            Self::EnemySpotted => Some("enemy_spotted.wav"),
+            _ => None,
+        }
+    }
+
+    fn priority(self) -> u8 {
+        match self {
+            Self::AttackWave => 0,
+            Self::EnemyDamage => 6,
+            Self::UnitDestroyed => 5,
+            Self::EnemySpotted => 4,
+            Self::EnemyDestroyed => 3,
+            Self::ConstructionComplete => 2,
+            Self::UnitProduced => 1,
+        }
+    }
+
+    fn enabled(self, mask: u8) -> bool {
+        self != Self::AttackWave && mask & self as u8 != 0
+    }
+}
+
 #[derive(Debug)]
 struct Event {
     seq: i64,
-    kind: String,
-    // Kept as parsed protocol fields so malformed values are rejected consistently.
-    _unit_id: i64,
-    _team_id: i64,
-    _attacker_team_id: i64,
-    _frame: i64,
+    kind: Kind,
+    unit_key: Option<String>,
+    category: Option<&'static str>,
 }
 
 #[derive(Debug)]
 struct PendingBatch {
-    kind: String,
+    event: Event,
     count: u64,
     first_seen: Instant,
+}
+
+impl PendingBatch {
+    fn merge(&mut self, event: Event) {
+        self.count = self.count.saturating_add(1);
+        if self.event.unit_key != event.unit_key {
+            self.event.unit_key = None;
+        }
+        if self.event.category != event.category {
+            self.event.category = None;
+        }
+    }
 }
 
 #[derive(Default)]
 struct EventBatcher {
     last_seq: Option<i64>,
-    pending: HashMap<String, PendingBatch>,
-    last_played: HashMap<String, Instant>,
-    last_any_played: Option<Instant>,
+    pending: Vec<PendingBatch>,
+    next_playback: Option<Instant>,
 }
 
 impl EventBatcher {
-    fn ingest(&mut self, events: Vec<Event>, now: Instant) {
-        if self.last_seq.is_none() {
-            // Ignore events that were already waiting when the client started.
+    fn ingest(&mut self, mask: u8, events: Vec<Event>, now: Instant) {
+        self.expire(now);
+        self.pending.retain(|batch| batch.event.kind.enabled(mask));
+        let Some(mut cursor) = self.last_seq else {
+            // Ignore what was already queued before startup or during a disconnected session.
             self.last_seq = Some(events.last().map_or(0, |event| event.seq));
             return;
-        }
+        };
 
-        let mut cursor = self.last_seq.unwrap_or(0);
         for event in events {
             if event.seq <= cursor {
                 continue;
             }
             cursor = event.seq;
-            let kind = event.kind;
-            let batch = self
-                .pending
-                .entry(kind.clone())
-                .or_insert_with(|| PendingBatch {
-                    kind,
-                    count: 0,
-                    first_seen: now,
-                });
-            batch.count = batch.count.saturating_add(1);
+            if event.kind.enabled(mask) {
+                self.enqueue(event, now);
+            }
         }
         self.last_seq = Some(cursor);
     }
 
-    fn retain_enabled(&mut self, mask: u8) {
-        self.pending.retain(|kind, _| voice_enabled(mask, kind));
+    fn enqueue(&mut self, event: Event, now: Instant) {
+        let kind = event.kind;
+        let same_kind = |batch: &PendingBatch| batch.event.kind == kind;
+        let limit = if kind == Kind::EnemyDamage {
+            // The probe sends one hit per engagement. Preserve each hit in FIFO order.
+            MAX_PENDING_DAMAGE
+        } else {
+            if let Some(batch) = self.pending.iter_mut().rev().find(|batch| {
+                same_kind(batch) && now.saturating_duration_since(batch.first_seen) < BATCH_WINDOW
+            }) {
+                batch.merge(event);
+                return;
+            }
+            // Ordinary kinds keep at most a closed batch and a fresh merge window.
+            2
+        };
+        // Prefer fresh alerts if this kind's queue overflows.
+        if self.pending.iter().filter(|batch| same_kind(batch)).count() >= limit {
+            if let Some(oldest) = self.pending.iter().position(same_kind) {
+                self.pending.remove(oldest);
+            }
+        }
+        self.pending.push(PendingBatch {
+            event,
+            count: 1,
+            first_seen: now,
+        });
     }
 
-    fn take_ready<F>(&mut self, now: Instant, has_sound: F) -> Option<PendingBatch>
-    where
-        F: Fn(&str) -> bool,
-    {
-        if self.last_any_played.map_or(false, |played| {
-            now.saturating_duration_since(played) < GLOBAL_PLAYBACK_COOLDOWN
-        }) {
+    fn expire(&mut self, now: Instant) {
+        self.pending
+            .retain(|batch| now.saturating_duration_since(batch.first_seen) < NORMAL_MAX_AGE);
+    }
+
+    fn disconnect(&mut self) {
+        self.last_seq = None;
+        self.pending.clear();
+    }
+
+    fn playback_finished(&mut self, at: Instant) {
+        self.next_playback = self.next_playback.max(Some(at + POST_PLAYBACK_GAP));
+    }
+
+    fn take_ready<T>(
+        &mut self,
+        now: Instant,
+        mut load: impl FnMut(&Event) -> Option<T>,
+    ) -> Option<(PendingBatch, T)> {
+        self.expire(now);
+        if self.next_playback.is_some_and(|next| now < next) {
             return None;
         }
 
-        let mut ready: Vec<&PendingBatch> = self
-            .pending
-            .values()
-            .filter(|batch| {
-                has_sound(&batch.kind)
-                    && now.saturating_duration_since(batch.first_seen) >= BATCH_WINDOW
-                    && self.last_played.get(&batch.kind).map_or(true, |played| {
-                        now.saturating_duration_since(*played) >= PLAYBACK_COOLDOWN
-                    })
-            })
-            .collect();
-        ready.sort_by(|a, b| {
-            event_priority(&b.kind)
-                .cmp(&event_priority(&a.kind))
-                .then_with(|| a.first_seen.cmp(&b.first_seen))
-                .then_with(|| a.kind.cmp(&b.kind))
-        });
-
-        let kind = ready.first()?.kind.clone();
-        let batch = self.pending.remove(&kind)?;
-        self.last_played.insert(kind, now);
-        self.last_any_played = Some(now);
-        Some(batch)
-    }
-}
-
-fn event_priority(kind: &str) -> u8 {
-    match kind {
-        "enemy_damage" => 4,
-        "enemy_spotted" => 3,
-        "construction_complete" => 2,
-        "unit_produced" => 1,
-        _ => 0,
+        loop {
+            let (index, _) = self
+                .pending
+                .iter()
+                .enumerate()
+                .filter(|(_, batch)| {
+                    batch.event.kind == Kind::EnemyDamage
+                        || now.saturating_duration_since(batch.first_seen) >= BATCH_WINDOW
+                })
+                .max_by(|(_, a), (_, b)| {
+                    a.event
+                        .kind
+                        .priority()
+                        .cmp(&b.event.kind.priority())
+                        .then_with(|| {
+                            if a.event.kind == Kind::EnemyDamage {
+                                b.event.seq.cmp(&a.event.seq) // FIFO for distinct engagements.
+                            } else {
+                                a.event.seq.cmp(&b.event.seq) // Prefer the newest ready window.
+                            }
+                        })
+                })?;
+            let batch = self.pending.remove(index);
+            if let Some(sound) = load(&batch.event) {
+                self.next_playback = Some(now + GLOBAL_PLAYBACK_COOLDOWN);
+                if batch.event.kind != Kind::EnemyDamage {
+                    self.pending.retain(|older| {
+                        older.event.kind != batch.event.kind || older.event.seq > batch.event.seq
+                    });
+                }
+                return Some((batch, sound));
+            }
+        }
     }
 }
 
@@ -168,174 +298,355 @@ fn parse_config() -> Result<Config, String> {
     })
 }
 
-fn parse_events(response: &str) -> Result<Vec<Event>, String> {
-    let mut events = Vec::new();
-    for (index, line) in response.lines().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != 6 {
-            return Err(format!(
-                "第 {} 行字段数为 {}，预期 6",
-                index + 1,
-                fields.len()
-            ));
-        }
-        let number = |i: usize, label: &str| {
-            fields[i]
-                .parse::<i64>()
-                .map_err(|_| format!("第 {} 行的 {label} 不是整数", index + 1))
-        };
-        let event = Event {
-            seq: number(0, "seq")?,
-            kind: fields[1].to_string(),
-            _unit_id: number(2, "unitId")?,
-            _team_id: number(3, "teamId")?,
-            _attacker_team_id: number(4, "attackerTeamId")?,
-            _frame: number(5, "frame")?,
-        };
-        if !matches!(
-            event.kind.as_str(),
-            "construction_complete" | "unit_produced" | "enemy_damage" | "enemy_spotted"
-        ) {
-            return Err(format!(
-                "第 {} 行包含未知事件类型: {}",
-                index + 1,
-                event.kind
-            ));
-        }
-        events.push(event);
+fn safe_unit_key(key: &str) -> bool {
+    if key.is_empty()
+        || key == "-"
+        || key.len() > 128
+        || !key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return false;
     }
-    events.sort_by_key(|event| event.seq);
-    Ok(events)
+    // These are Windows device names even with a .wav extension.
+    let reserved = key.to_ascii_uppercase();
+    let bytes = reserved.as_bytes();
+    !matches!(reserved.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !(bytes.len() == 4
+            && matches!(&bytes[..3], b"COM" | b"LPT")
+            && bytes[3].is_ascii_digit())
 }
-
-fn sound_file(kind: &str) -> Option<&'static str> {
-    match kind {
-        "construction_complete" => Some("build_complete.wav"),
-        "unit_produced" => Some("unit_produced.wav"),
-        "enemy_damage" => Some("enemy_damage.wav"),
-        "enemy_spotted" => Some("enemy_spotted.wav"),
-        _ => None,
-    }
-}
-
-struct Sounds {
-    root: PathBuf,
-    available: bool,
-}
-
-impl Sounds {
-    fn load() -> Self {
-        let root = PathBuf::from("assets");
-        let files = [
-            "build_complete.wav",
-            "unit_produced.wav",
-            "enemy_damage.wav",
-            "enemy_spotted.wav",
-        ];
-        for file in files {
-            if !root.join(file).is_file() {
-                eprintln!(
-                    "警告: 缺少声音文件 {}；对应事件将静默跳过",
-                    root.join(file).display()
-                );
-            }
-        }
-        #[cfg(windows)]
-        let available = true;
-        #[cfg(not(windows))]
-        let available = {
-            eprintln!("提示: 当前系统不支持本程序的 WAV 播放（仅 Windows 支持）");
-            false
-        };
-        Self { root, available }
-    }
-
-    fn has(&self, kind: &str) -> bool {
-        sound_file(kind).map_or(false, |file| self.root.join(file).is_file())
-    }
-
-    fn play(&self, kind: &str) {
-        if !self.available {
-            return;
-        }
-        let Some(file) = sound_file(kind) else { return };
-        let path = self.root.join(file);
-        if path.is_file() {
-            play_wav(&path);
-        }
-    }
-}
-
-#[cfg(windows)]
-fn play_wav(path: &Path) {
-    use std::os::windows::ffi::OsStrExt;
-    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    wide.push(0);
-    const SND_FILENAME: u32 = 0x0002_0000;
-    const SND_NODEFAULT: u32 = 0x0002;
-    #[link(name = "winmm")]
-    extern "system" {
-        fn PlaySoundW(sound: *const u16, module: *mut std::ffi::c_void, flags: u32) -> i32;
-    }
-    // The path is NUL-terminated and remains alive for the duration of this call.
-    // Synchronous playback keeps this process from cutting off its previous alert.
-    let ok = unsafe {
-        PlaySoundW(
-            wide.as_ptr(),
-            std::ptr::null_mut(),
-            SND_FILENAME | SND_NODEFAULT,
-        )
-    };
-    if ok == 0 {
-        eprintln!("警告: Windows 无法启动声音播放: {}", path.display());
-    }
-}
-
-#[cfg(not(windows))]
-fn play_wav(_path: &Path) {}
 
 fn parse_voice_response(response: &str) -> Result<(u8, Vec<Event>), String> {
     let (header, rows) = response.split_once('\n').ok_or("缺少游戏内语音设置")?;
     let mask = header
+        .trim_end_matches('\r')
         .strip_prefix("mask ")
         .and_then(|value| value.parse::<u8>().ok())
-        .filter(|&value| value <= 15)
+        .filter(|&value| value <= LEGACY_MAX_MASK)
         .ok_or("游戏内语音设置无效")?;
-    Ok((mask, parse_events(rows)?))
+    let mut events = Vec::new();
+    for (index, line) in rows.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.splitn(10, '\t').collect();
+        let row = index + 2;
+        if !matches!(fields.len(), 6 | 9) {
+            return Err(format!("第 {row} 行字段数错误，预期 6 或 9"));
+        }
+        let number = |i: usize, label: &str| {
+            fields[i]
+                .parse::<i64>()
+                .map_err(|_| format!("第 {row} 行的 {label} 不是整数"))
+        };
+        let kind = Kind::ALL
+            .into_iter()
+            .find(|kind| kind.name() == fields[1])
+            .ok_or_else(|| format!("第 {row} 行包含未知事件类型"))?;
+        let seq = number(0, "seq")?;
+        number(2, "unitId")?;
+        number(3, "teamId")?;
+        number(4, "attackerTeamId")?;
+        number(5, "frame")?;
+        if fields.len() == 9 {
+            let value = fields[8]
+                .parse::<u64>()
+                .map_err(|_| format!("第 {row} 行的 value 不是非负整数"))?;
+            if kind != Kind::AttackWave && value != 0 {
+                return Err(format!("第 {row} 行的 value 与事件类型不符"));
+            }
+        }
+        // Retired waves still advance the sequence cursor, but carry no playback metadata.
+        let (unit_key, category) = if fields.len() == 9 && kind != Kind::AttackWave {
+            (
+                safe_unit_key(fields[6]).then(|| fields[6].to_owned()),
+                CATEGORIES
+                    .iter()
+                    .copied()
+                    .find(|&category| category == fields[7]),
+            )
+        } else {
+            (None, None)
+        };
+        events.push(Event {
+            seq,
+            kind,
+            unit_key,
+            category,
+        });
+    }
+    events.sort_by_key(|event| event.seq);
+    Ok((mask, events))
 }
 
-fn voice_enabled(mask: u8, kind: &str) -> bool {
-    let bit = match kind {
-        "enemy_spotted" => 1,
-        "enemy_damage" => 2,
-        "construction_complete" => 4,
-        "unit_produced" => 8,
-        _ => return false,
-    };
-    mask & bit != 0
+#[derive(Default)]
+struct Probe {
+    legacy: bool,
 }
 
-fn poll(port: u16) -> Result<(u8, Vec<Event>), String> {
-    let address: SocketAddr = format!("{HOST}:{port}")
-        .parse()
-        .expect("fixed loopback address");
+impl Probe {
+    fn poll(
+        &mut self,
+        mut request: impl FnMut(&[u8]) -> Result<String, String>,
+    ) -> Result<(u8, Vec<Event>), String> {
+        if !self.legacy {
+            let response = request(b"voice events v2\n")?;
+            let unknown_command = response
+                .trim()
+                .strip_prefix('{')
+                .and_then(|body| body.strip_suffix('}'))
+                .and_then(|body| body.split_once(':'))
+                .is_some_and(|(key, value)| {
+                    key.trim() == "\"error\"" && value.trim() == "\"unknown command\""
+                });
+            if !unknown_command {
+                return parse_voice_response(&response);
+            }
+            self.legacy = true;
+        }
+        parse_voice_response(&request(b"voice events\n")?)
+    }
+}
+
+fn request_events(port: u16, command: &[u8]) -> Result<String, String> {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))
         .map_err(|error| format!("连接探针失败: {error}"))?;
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
         .map_err(|error| format!("设置读取超时失败: {error}"))?;
     stream
-        .write_all(b"voice events\n")
+        .write_all(command)
         .map_err(|error| format!("发送语音事件请求失败: {error}"))?;
     let mut response = String::new();
     stream
+        .take(MAX_RESPONSE_BYTES + 1)
         .read_to_string(&mut response)
         .map_err(|error| format!("读取事件失败: {error}"))?;
-    parse_voice_response(&response)
+    if response.len() as u64 > MAX_RESPONSE_BYTES {
+        return Err("语音响应超出大小限制".into());
+    }
+    Ok(response)
 }
+
+fn read_clip(root: &Path, relative: &Path) -> Option<Vec<i16>> {
+    let path = root.join(relative).canonicalize().ok()?;
+    // Even an otherwise valid name must not follow a link outside the asset root.
+    if !path.starts_with(root) || !path.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(MAX_WAV_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let clip = decode_pcm(&bytes)?;
+    if relative.starts_with("voice") {
+        trim_voice_padding(clip)
+    } else {
+        Some(clip)
+    }
+}
+
+fn trim_voice_padding(mut clip: Vec<i16>) -> Option<Vec<i16>> {
+    // The synthesizer adds long silences to both ends of each WAV. Keep a
+    // margin around the audible span and never remove pauses inside the phrase.
+    const EDGE_FLOOR: u16 = 16;
+    const EDGE_MARGIN: usize = PCM_RATE * 60 / 1_000;
+    let audible = |&sample: &i16| sample.unsigned_abs() > EDGE_FLOOR;
+    let start = clip.iter().position(audible)?.saturating_sub(EDGE_MARGIN);
+    let end = (clip.iter().rposition(audible)? + 1 + EDGE_MARGIN).min(clip.len());
+    clip.copy_within(start..end, 0);
+    clip.truncate(end - start);
+    Some(clip)
+}
+
+fn load_alert(event: &Event, mut load: impl FnMut(&Path) -> Option<Vec<i16>>) -> Option<Vec<u8>> {
+    if event.kind == Kind::AttackWave {
+        return None;
+    }
+    let mut clip = |folder: &str, name: &str| {
+        load(
+            Path::new("voice")
+                .join(folder)
+                .join(format!("{name}.wav"))
+                .as_path(),
+        )
+    };
+    let category = event.category.filter(|name| CATEGORIES.contains(name));
+
+    if let Some(prefix) = clip("event", event.kind.name()) {
+        if let Some(unit) = event
+            .unit_key
+            .as_deref()
+            .filter(|key| safe_unit_key(key))
+            .and_then(|key| clip("unit", key))
+        {
+            if let Some(wav) = quiet_wav(&[&prefix, &unit]) {
+                return Some(wav);
+            }
+        }
+        if let Some(category) = category.and_then(|name| clip("category", name)) {
+            if let Some(wav) = quiet_wav(&[&prefix, &category]) {
+                return Some(wav);
+            }
+        }
+        if event.kind == Kind::EnemyDamage || event.kind.legacy_wav().is_none() {
+            return quiet_wav(&[&prefix]);
+        }
+    }
+    let legacy = load(Path::new(event.kind.legacy_wav()?))?;
+    quiet_wav(&[&legacy])
+}
+
+fn decode_pcm(bytes: &[u8]) -> Option<Vec<i16>> {
+    fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
+        Some(u16::from_le_bytes(
+            bytes.get(offset..offset + 2)?.try_into().ok()?,
+        ))
+    }
+    fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
+        Some(u32::from_le_bytes(
+            bytes.get(offset..offset + 4)?.try_into().ok()?,
+        ))
+    }
+    if bytes.len() as u64 > MAX_WAV_BYTES
+        || bytes.get(..4)? != b"RIFF"
+        || u32_at(bytes, 4)? as usize != bytes.len().checked_sub(8)?
+        || bytes.get(8..12)? != b"WAVE"
+    {
+        return None;
+    }
+
+    let (mut rate, mut data) = (None, None);
+    let mut offset = 12;
+    while offset < bytes.len() {
+        let tag = bytes.get(offset..offset + 4)?;
+        let size = u32_at(bytes, offset + 4)? as usize;
+        let start = offset + 8;
+        let end = start.checked_add(size)?;
+        let chunk = bytes.get(start..end)?;
+        offset = end.checked_add(size % 2)?;
+        if offset > bytes.len() {
+            return None;
+        }
+        match tag {
+            b"fmt " => {
+                let sample_rate = u32_at(chunk, 4)?;
+                if rate.is_some()
+                    || !(size == 16 || (size == 18 && u16_at(chunk, 16)? == 0))
+                    || u16_at(chunk, 0)? != 1 // PCM
+                    || u16_at(chunk, 2)? != 1 // mono
+                    || !(8_000..=48_000).contains(&sample_rate)
+                    || u32_at(chunk, 8)? != sample_rate * 2
+                    || u16_at(chunk, 12)? != 2
+                    || u16_at(chunk, 14)? != 16
+                {
+                    return None;
+                }
+                rate = Some(sample_rate as usize);
+            }
+            b"data" => {
+                if data.is_some() || size == 0 || size & 1 != 0 {
+                    return None;
+                }
+                data = Some(chunk);
+            }
+            _ => {}
+        }
+    }
+    let (rate, data) = (rate?, data?);
+    if data.len() / 2 > rate * MAX_CLIP_SECONDS {
+        return None;
+    }
+    let samples: Vec<i16> = data
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    if rate == PCM_RATE {
+        return Some(samples);
+    }
+    // Normalize clip rates (including the legacy 22.05 kHz file) before concatenation.
+    let len = (samples.len() * PCM_RATE).div_ceil(rate);
+    Some(
+        (0..len)
+            .map(|index| {
+                let (source, fraction) =
+                    (index * rate / PCM_RATE, (index * rate % PCM_RATE) as i32);
+                let a = i32::from(samples[source]);
+                let b = i32::from(samples.get(source + 1).copied().unwrap_or(samples[source]));
+                (a + (b - a) * fraction / PCM_RATE as i32) as i16
+            })
+            .collect(),
+    )
+}
+
+fn quiet_wav(parts: &[&[i16]]) -> Option<Vec<u8>> {
+    if parts.is_empty() || parts.iter().any(|part| part.is_empty()) {
+        return None;
+    }
+    let len =
+        parts.iter().map(|part| part.len()).sum::<usize>() + (parts.len() - 1) * CLIP_GAP_SAMPLES;
+    if len > MAX_ALERT_SAMPLES {
+        return None;
+    }
+    // Apply one gain to the entire alert. Assets already below the limit
+    // keep their level; legacy clips get attenuated without clipping.
+    let peak = parts
+        .iter()
+        .flat_map(|part| part.iter())
+        .map(|&sample| i32::from(sample).abs())
+        .max()?;
+    let limit = i32::from(PCM_PEAK_LIMIT);
+    let divisor = peak.max(limit);
+    let mut wav = Vec::with_capacity(44 + len * 2);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + len as u32 * 2).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16_u32.to_le_bytes());
+    wav.extend_from_slice(&[1, 0, 1, 0]); // PCM, mono
+    wav.extend_from_slice(&(PCM_RATE as u32).to_le_bytes());
+    wav.extend_from_slice(&(PCM_RATE as u32 * 2).to_le_bytes());
+    wav.extend_from_slice(&[2, 0, 16, 0]); // block align, bits per sample
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(len as u32 * 2).to_le_bytes());
+    for (index, part) in parts.iter().enumerate() {
+        if index != 0 {
+            wav.resize(wav.len() + CLIP_GAP_SAMPLES * 2, 0);
+        }
+        for &sample in *part {
+            let quiet = (i32::from(sample) * limit / divisor) as i16;
+            wav.extend_from_slice(&quiet.to_le_bytes());
+        }
+    }
+    Some(wav)
+}
+
+#[cfg(windows)]
+fn play_wav(wav: Vec<u8>) {
+    const SND_MEMORY: u32 = 0x0004;
+    const SND_NODEFAULT: u32 = 0x0002;
+    #[link(name = "winmm")]
+    extern "system" {
+        fn PlaySoundW(sound: *const u16, module: *mut std::ffi::c_void, flags: u32) -> i32;
+    }
+    // Synchronous: the generated RIFF buffer stays alive until PlaySoundW returns.
+    let ok = unsafe {
+        PlaySoundW(
+            wav.as_ptr().cast(),
+            std::ptr::null_mut(),
+            SND_MEMORY | SND_NODEFAULT,
+        )
+    };
+    if ok == 0 {
+        eprintln!("警告: Windows 无法播放语音缓冲区");
+    }
+}
+
+#[cfg(not(windows))]
+fn play_wav(_wav: Vec<u8>) {}
 
 fn main() {
     let config = match parse_config() {
@@ -345,35 +656,57 @@ fn main() {
             std::process::exit(2);
         }
     };
-
-    let sounds = Sounds::load();
+    let assets = fs::canonicalize("assets").ok();
+    if assets.is_none() {
+        eprintln!("警告: 缺少 assets 目录，语音将静默跳过");
+    }
+    if !cfg!(windows) {
+        eprintln!("提示: 当前系统不支持本程序的 WAV 播放（仅 Windows 支持）");
+    }
     println!(
         "正在轮询 {HOST}:{}，间隔 {} ms",
         config.port,
         config.interval.as_millis()
     );
 
+    let mut probe = Probe::default();
     let mut batcher = EventBatcher::default();
+    let mut playback: Option<thread::JoinHandle<Instant>> = None;
     let mut consecutive_failures: u64 = 0;
     loop {
-        match poll(config.port) {
+        match probe.poll(|command| request_events(config.port, command)) {
             Ok((mask, events)) => {
                 consecutive_failures = 0;
                 let now = Instant::now();
-                batcher.ingest(events, now);
-                batcher.retain_enabled(mask);
-                if let Some(batch) = batcher.take_ready(now, |kind| sounds.has(kind)) {
-                    println!(
-                        "合并 {} 个 {} 事件，播放一次固定音效",
-                        batch.count, batch.kind
-                    );
-                    sounds.play(&batch.kind);
+                batcher.ingest(mask, events, now);
+                if playback
+                    .as_ref()
+                    .is_some_and(thread::JoinHandle::is_finished)
+                {
+                    if let Ok(finished) = playback.take().unwrap().join() {
+                        batcher.playback_finished(finished);
+                    }
+                }
+                // Keep polling while a single synchronous player is busy. The player has
+                // no backlog of its own: any next alert is picked from fresh batches only.
+                if playback.is_none() && cfg!(windows) {
+                    if let Some(root) = &assets {
+                        if let Some((batch, wav)) = batcher.take_ready(now, |event| {
+                            load_alert(event, |path| read_clip(root, path))
+                        }) {
+                            println!("播放 {}（{} 条事件）", batch.event.kind.name(), batch.count);
+                            playback = Some(thread::spawn(move || {
+                                play_wav(wav);
+                                Instant::now()
+                            }));
+                        }
+                    }
                 }
             }
             Err(error) => {
                 consecutive_failures += 1;
-                batcher.pending.clear();
-                if consecutive_failures == 1 || consecutive_failures % 10 == 0 {
+                batcher.disconnect();
+                if consecutive_failures == 1 || consecutive_failures.is_multiple_of(10) {
                     eprintln!("探针轮询失败（连续第 {consecutive_failures} 次）: {error}");
                 }
             }
@@ -384,237 +717,465 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        parse_events, parse_voice_response, sound_file, voice_enabled, Event, EventBatcher,
-        BATCH_WINDOW, GLOBAL_PLAYBACK_COOLDOWN, PLAYBACK_COOLDOWN,
-    };
-    use std::time::{Duration, Instant};
+    use super::*;
 
-    fn event(seq: i64, kind: &str) -> Event {
+    fn event(seq: i64, kind: Kind, key: Option<&str>, category: Option<&'static str>) -> Event {
         Event {
             seq,
-            kind: kind.to_string(),
-            _unit_id: seq,
-            _team_id: 0,
-            _attacker_team_id: -1,
-            _frame: seq,
+            kind,
+            unit_key: key.map(str::to_owned),
+            category,
         }
     }
 
-    #[test]
-    fn startup_backlog_is_ignored_and_duplicate_sequences_are_deduplicated() {
-        let start = Instant::now();
+    fn started(at: Instant) -> EventBatcher {
         let mut batcher = EventBatcher::default();
-        batcher.ingest(
-            vec![
-                event(1, "construction_complete"),
-                event(2, "construction_complete"),
-            ],
-            start,
-        );
-        assert!(batcher
-            .take_ready(start + BATCH_WINDOW + Duration::from_millis(1), |_| true)
-            .is_none());
-
-        batcher.ingest(
-            vec![
-                event(2, "construction_complete"),
-                event(3, "construction_complete"),
-                event(4, "construction_complete"),
-            ],
-            start + Duration::from_millis(10),
-        );
-        let batch = batcher
-            .take_ready(start + Duration::from_secs(1), |_| true)
-            .unwrap();
-        assert_eq!(batch.kind, "construction_complete");
-        assert_eq!(batch.count, 2);
+        batcher.ingest(63, vec![event(1, Kind::EnemyDamage, None, None)], at);
+        batcher
     }
 
-    #[test]
-    fn coalesces_a_burst_into_one_sound_batch() {
-        let start = Instant::now();
-        let mut batcher = EventBatcher::default();
-        batcher.ingest(Vec::new(), start);
-        batcher.ingest(
-            vec![event(1, "unit_produced"), event(2, "unit_produced")],
-            start + Duration::from_millis(20),
-        );
-        batcher.ingest(
-            vec![event(3, "unit_produced")],
-            start + Duration::from_millis(400),
-        );
-
-        assert!(batcher
-            .take_ready(start + Duration::from_millis(919), |_| true)
-            .is_none());
-        let batch = batcher
-            .take_ready(start + Duration::from_millis(920), |_| true)
-            .unwrap();
-        assert_eq!(batch.kind, "unit_produced");
-        assert_eq!(batch.count, 3);
+    fn ready(batcher: &mut EventBatcher, at: Instant) -> Option<PendingBatch> {
+        batcher
+            .take_ready(at, |_| Some(()))
+            .map(|(batch, ())| batch)
     }
 
-    #[test]
-    fn priority_and_cooldowns_avoid_overlapping_alerts() {
-        let start = Instant::now();
-        let mut batcher = EventBatcher::default();
-        batcher.ingest(Vec::new(), start);
-        batcher.ingest(
-            vec![
-                event(1, "unit_produced"),
-                event(2, "construction_complete"),
-                event(3, "enemy_spotted"),
-                event(4, "enemy_damage"),
-            ],
-            start + Duration::from_millis(10),
-        );
-
-        let first_at = start + Duration::from_millis(910);
-        assert_eq!(
-            batcher.take_ready(first_at, |_| true).unwrap().kind,
-            "enemy_damage"
-        );
-        assert!(batcher
-            .take_ready(first_at + Duration::from_millis(1_199), |_| true)
-            .is_none());
-        let second = batcher
-            .take_ready(first_at + GLOBAL_PLAYBACK_COOLDOWN, |_| true)
-            .unwrap();
-        assert_eq!(second.kind, "enemy_spotted");
-        let third = batcher
-            .take_ready(first_at + GLOBAL_PLAYBACK_COOLDOWN * 2, |_| true)
-            .unwrap();
-        assert_eq!(third.kind, "construction_complete");
-        let fourth = batcher
-            .take_ready(first_at + GLOBAL_PLAYBACK_COOLDOWN * 3, |_| true)
-            .unwrap();
-        assert_eq!(fourth.kind, "unit_produced");
-
-        batcher.ingest(
-            vec![event(5, "construction_complete")],
-            first_at + GLOBAL_PLAYBACK_COOLDOWN * 3,
-        );
-        assert!(batcher
-            .take_ready(
-                first_at + GLOBAL_PLAYBACK_COOLDOWN * 3 + BATCH_WINDOW,
-                |_| true
-            )
-            .is_none());
-        let after_kind_cooldown = first_at + GLOBAL_PLAYBACK_COOLDOWN * 2 + PLAYBACK_COOLDOWN;
-        assert_eq!(
-            batcher
-                .take_ready(after_kind_cooldown, |_| true)
-                .unwrap()
-                .kind,
-            "construction_complete"
-        );
-    }
-
-    #[test]
-    fn events_without_a_matching_fixed_wav_do_not_block_available_sounds() {
-        let start = Instant::now();
-        let mut batcher = EventBatcher::default();
-        batcher.ingest(Vec::new(), start);
-        batcher.ingest(
-            vec![event(1, "enemy_damage"), event(2, "unit_produced")],
-            start,
-        );
-
-        let ready_at = start + BATCH_WINDOW;
-        let batch = batcher
-            .take_ready(ready_at, |kind| kind == "unit_produced")
-            .unwrap();
-        assert_eq!(batch.kind, "unit_produced");
-    }
-
-    #[test]
-    fn parses_event_rows_and_sorts_by_sequence() {
-        let events = parse_events(
-            "2\tunit_produced\t20\t1\t-1\t200\n1\tconstruction_complete\t10\t1\t-1\t100\n3\tenemy_spotted\t30\t1\t-1\t300\n\n",
+    // Fake each available clip with a distinct sample, then inspect the rendered PCM.
+    fn render(event: &Event, clips: &[(&str, i16)]) -> Option<Vec<i16>> {
+        let wav = load_alert(event, |path| {
+            clips
+                .iter()
+                .find(|(name, _)| path == Path::new(name))
+                .map(|(_, marker)| vec![*marker])
+        })?;
+        Some(
+            decode_pcm(&wav)?
+                .into_iter()
+                .filter(|&sample| sample != 0)
+                .collect(),
         )
+    }
+
+    #[test]
+    fn parses_both_row_formats_and_six_playable_switches() {
+        let (mask, events) = parse_voice_response(concat!(
+            "mask 63\r\n",
+            "8\tenemy_destroyed\t4\t2\t1\t300\r\n",
+            "7\tunit_produced\t3\t1\t-1\t300\tTank_5-a\tland\t0\r\n"
+        ))
         .unwrap();
-
-        assert_eq!(events.len(), 3);
-        assert_eq!(events[0].seq, 1);
-        assert_eq!(events[0].kind, "construction_complete");
-        assert_eq!(events[1].seq, 2);
-        assert_eq!(events[1].kind, "unit_produced");
-        assert_eq!(events[2].seq, 3);
-        assert_eq!(events[2].kind, "enemy_spotted");
-    }
-
-    #[test]
-    fn rejects_malformed_event_rows_and_unknown_kinds() {
-        assert!(parse_events("1\tunit_produced\t4")
-            .unwrap_err()
-            .contains("字段数"));
-        assert!(parse_events("1\tunit_produced\tbad\t1\t-1\t20")
-            .unwrap_err()
-            .contains("unitId"));
-        assert!(parse_events("1\tunknown\t4\t1\t-1\t20")
-            .unwrap_err()
-            .contains("未知事件类型"));
-    }
-
-    #[test]
-    fn reads_voice_settings_with_or_without_event_rows() {
-        let (mask, events) =
-            parse_voice_response("mask 1\n7\tenemy_spotted\t20\t1\t-1\t200\n").unwrap();
-        assert_eq!(mask, 1);
-        assert_eq!(events[0].kind, "enemy_spotted");
+        assert_eq!(mask, 63);
+        assert_eq!(
+            events.iter().map(|event| event.seq).collect::<Vec<_>>(),
+            [7, 8]
+        );
+        assert_eq!(events[0].unit_key.as_deref(), Some("Tank_5-a"));
+        assert_eq!(events[0].category, Some("land"));
+        assert_eq!(events[1].kind, Kind::EnemyDestroyed);
+        assert_eq!(events[1].category, None);
         assert!(parse_voice_response("mask 0\n").unwrap().1.is_empty());
-        for invalid in ["", "mask 15", "mask 16\n", "mask bad\n", "{}"] {
-            assert!(parse_voice_response(invalid).is_err());
-        }
-    }
-
-    #[test]
-    fn applies_the_four_voice_switches_independently() {
-        let kinds = [
-            "enemy_spotted",
-            "enemy_damage",
-            "construction_complete",
-            "unit_produced",
-        ];
-        for (i, _) in kinds.iter().enumerate() {
-            for (j, kind) in kinds.iter().enumerate() {
-                assert_eq!(voice_enabled(1 << i, kind), i == j);
+        for (i, _) in Kind::ALL.iter().enumerate() {
+            for (j, kind) in Kind::ALL.iter().enumerate() {
+                assert_eq!(kind.enabled(1 << i), i == j && *kind != Kind::AttackWave);
             }
         }
-        assert!(!voice_enabled(15, "unknown"));
     }
 
     #[test]
-    fn disabling_a_switch_drops_its_pending_batch_without_replaying_it() {
+    fn rejects_bad_headers_shapes_and_values() {
+        for invalid in [
+            "",
+            "mask 128\n",
+            "mask 15",
+            "{}",
+            "mask -1\n",
+            "mask 0\n1\tunit_produced\t1\t1\t-1\t2\t-\n",
+            "mask 0\n1\tunknown\t1\t1\t-1\t2\n",
+            "mask 0\n1\tunit_produced\tbad\t1\t-1\t2\n",
+            "mask 0\n1\tunit_produced\t1\t1\tbad\t2\n",
+            "mask 0\n1\tunit_produced\t1\t1\t-1\tbad\n",
+            "mask 0\n1\tunit_produced\t1\t1\t-1\t2\t-\t-\t1\n",
+            "mask 0\n1\tattack_wave\t1\t1\t-1\t2\t-\t-\t-1\n",
+        ] {
+            assert!(parse_voice_response(invalid).is_err(), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn only_explicit_unknown_command_downgrades_and_caches() {
+        let mut probe = Probe::default();
+        for response in [
+            "mask bad\n",
+            "{\"error\":\"probe busy\"}",
+            "{\"note\":\"unknown command\"}",
+        ] {
+            assert!(probe
+                .poll(|command| {
+                    assert_eq!(command, b"voice events v2\n");
+                    Ok(response.into())
+                })
+                .is_err());
+        }
+        assert!(probe
+            .poll(|command| {
+                assert_eq!(command, b"voice events v2\n");
+                Err("timeout".into())
+            })
+            .is_err());
+        let mut requests = Vec::new();
+        let mut old_probe = |command: &[u8]| {
+            requests.push(command.to_vec());
+            if command == b"voice events v2\n" {
+                Ok(" { \"error\" : \"unknown command\" }\r\n".into())
+            } else {
+                Ok("mask 15\n".into())
+            }
+        };
+        assert_eq!(probe.poll(&mut old_probe).unwrap().0, 15);
+        assert_eq!(probe.poll(&mut old_probe).unwrap().0, 15);
+        assert_eq!(
+            requests,
+            [
+                b"voice events v2\n".to_vec(),
+                b"voice events\n".to_vec(),
+                b"voice events\n".to_vec()
+            ]
+        );
+    }
+
+    #[test]
+    fn unsafe_packet_fields_cannot_select_paths() {
+        for key in [
+            "-", "", "../tank", "a/b", "a\\b", "C:foo", "tank.wav", "坦克", "tank ", "nUl", "COM1",
+            "lPt9",
+        ] {
+            assert!(!safe_unit_key(key), "{key}");
+            let (_, rows) = parse_voice_response(&format!(
+                "mask 8\n1\tunit_produced\t2\t1\t-1\t3\t{key}\t../air\t0\n"
+            ))
+            .unwrap();
+            assert!(rows[0].unit_key.is_none());
+            assert!(rows[0].category.is_none());
+        }
+        assert!(!safe_unit_key(&"x".repeat(129)));
+        assert!(safe_unit_key("Tank_5-a"));
+        let mut injected = event(1, Kind::UnitProduced, Some("../tank"), Some("../air"));
+        assert!(load_alert(&injected, |path| {
+            assert!([
+                Path::new("voice/event/unit_produced.wav"),
+                Path::new("unit_produced.wav")
+            ]
+            .contains(&path));
+            Some(vec![8])
+        })
+        .is_some());
+        injected.unit_key = Some("Tank_5-a".into());
+        assert!(render(
+            &injected,
+            &[
+                ("voice/event/unit_produced.wav", 1),
+                ("voice/unit/Tank_5-a.wav", 2)
+            ]
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn coalesces_units_to_common_category_or_generic_but_preserves_separate_alerts() {
         let start = Instant::now();
-        let mut batcher = EventBatcher::default();
-        batcher.ingest(Vec::new(), start);
+        let mut batcher = started(start);
+        let produced = Kind::UnitProduced;
         batcher.ingest(
-            vec![event(1, "enemy_spotted"), event(2, "unit_produced")],
+            127,
+            vec![
+                event(1, produced, None, None),
+                event(2, produced, Some("tank"), Some("land")),
+            ],
             start,
         );
-        batcher.retain_enabled(14);
-        batcher.retain_enabled(15);
-        let ready = start + BATCH_WINDOW;
-        assert_eq!(
-            batcher.take_ready(ready, |_| true).unwrap().kind,
-            "unit_produced"
+        batcher.ingest(
+            127,
+            vec![
+                event(2, produced, None, None),
+                event(3, produced, Some("jeep"), Some("land")),
+            ],
+            start + Duration::from_millis(150),
         );
-        assert!(batcher
-            .take_ready(ready + PLAYBACK_COOLDOWN, |_| true)
-            .is_none());
+        assert!(ready(
+            &mut batcher,
+            start + BATCH_WINDOW - Duration::from_millis(1)
+        )
+        .is_none());
+        let first = ready(&mut batcher, start + BATCH_WINDOW).unwrap();
+        assert_eq!(first.count, 2);
+        assert_eq!(first.event.unit_key, None);
+        assert_eq!(first.event.category, Some("land"));
+        let later = start + BATCH_WINDOW + GLOBAL_PLAYBACK_COOLDOWN;
+        batcher.ingest(
+            127,
+            vec![event(4, produced, Some("bomber"), Some("air"))],
+            later,
+        );
+        assert_eq!(
+            ready(&mut batcher, later + BATCH_WINDOW)
+                .unwrap()
+                .event
+                .unit_key
+                .as_deref(),
+            Some("bomber")
+        );
+        let burst = later + BATCH_WINDOW + GLOBAL_PLAYBACK_COOLDOWN;
+        batcher.ingest(
+            127,
+            vec![
+                event(5, produced, Some("tank"), Some("land")),
+                event(6, produced, Some("bomber"), Some("air")),
+            ],
+            burst,
+        );
+        let mixed = ready(&mut batcher, burst + BATCH_WINDOW).unwrap();
+        assert_eq!(mixed.count, 2);
+        assert_eq!(mixed.event.category, None);
+        assert_eq!(mixed.event.unit_key, None);
     }
 
     #[test]
-    fn maps_supported_event_kinds_to_fixed_wav_names() {
-        assert_eq!(
-            sound_file("construction_complete"),
-            Some("build_complete.wav")
+    fn coalescing_distinct_instances_of_one_type_preserves_the_name() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let (mask, events) = parse_voice_response(concat!(
+            "mask 127\n",
+            "2\tunit_produced\t81\t0\t-1\t42\ttank\tland\t0\n",
+            "3\tunit_produced\t82\t0\t-1\t43\ttank\tland\t0\n",
+        ))
+        .unwrap();
+        batcher.ingest(mask, events, start);
+        let batch = ready(&mut batcher, start + BATCH_WINDOW).unwrap();
+        assert_eq!(batch.count, 2);
+        assert_eq!(batch.event.unit_key.as_deref(), Some("tank"));
+        assert_eq!(batch.event.category, Some("land"));
+    }
+
+    #[test]
+    fn first_hits_from_distinct_engagements_do_not_merge_and_play_in_order() {
+        let at = Instant::now();
+        let mut batcher = started(at);
+        let (mask, events) = parse_voice_response(concat!(
+            "mask 63\n",
+            "3\tenemy_damage\t82\t0\t2\t43\ttank\tland\t0\n",
+            "2\tenemy_damage\t81\t0\t1\t42\ttank\tland\t0\n",
+        ))
+        .unwrap();
+        batcher.ingest(mask, events, at);
+        let first = ready(&mut batcher, at).unwrap();
+        assert_eq!((first.event.seq, first.count), (2, 1));
+        assert!(ready(
+            &mut batcher,
+            at + GLOBAL_PLAYBACK_COOLDOWN - Duration::from_millis(1)
+        )
+        .is_none());
+        let second = ready(&mut batcher, at + GLOBAL_PLAYBACK_COOLDOWN).unwrap();
+        assert_eq!((second.event.seq, second.count), (3, 1));
+        assert!(batcher.pending.is_empty());
+    }
+
+    #[test]
+    fn legacy_waves_are_silent_with_or_without_numbers() {
+        let at = Instant::now();
+        let mut batcher = started(at);
+        let (mask, events) = parse_voice_response(concat!(
+            "mask 127\n",
+            "3\tattack_wave\t-1\t1\t2\t301\t-\texperimental_air\t102\n",
+            "4\tattack_wave\t-1\t1\t2\t302\t-\t-\t0\n",
+            "2\tattack_wave\t-1\t1\t2\t300\n",
+            "5\tenemy_damage\t9\t1\t2\t303\n",
+        ))
+        .unwrap();
+        assert_eq!(mask, 127);
+        assert_eq!(events.len(), 4);
+        for wave in &events[..3] {
+            assert_eq!(wave.kind, Kind::AttackWave);
+            assert!(load_alert(wave, |_| panic!("a retired wave must not load audio")).is_none());
+        }
+        batcher.ingest(mask, events, at);
+        assert_eq!(batcher.pending.len(), 1);
+        let batch = ready(&mut batcher, at).unwrap();
+        assert_eq!(batch.event.kind, Kind::EnemyDamage);
+        assert_eq!(batch.event.seq, 5);
+        assert!(batcher.pending.is_empty());
+    }
+
+    #[test]
+    fn bounds_pending_batches_and_drops_stale_disabled_or_disconnected_alerts() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        for seq in 2..6 {
+            let at = start + BATCH_WINDOW * seq as u32;
+            batcher.ingest(127, vec![event(seq, Kind::UnitProduced, None, None)], at);
+        }
+        assert_eq!(batcher.pending.len(), 2);
+        assert_eq!(batcher.pending[0].event.seq, 4);
+        let burst = start + NORMAL_MAX_AGE + BATCH_WINDOW * 5;
+        let damage = |seq| event(seq, Kind::EnemyDamage, None, None);
+        batcher.ingest(63, (6..12).map(damage).collect(), burst);
+        assert_eq!(batcher.pending.len(), MAX_PENDING_DAMAGE);
+        assert_eq!(ready(&mut batcher, burst).unwrap().event.seq, 8);
+        let expired = burst + NORMAL_MAX_AGE;
+        assert!(ready(&mut batcher, expired).is_none());
+        batcher.ingest(63, vec![damage(12)], expired);
+        batcher.ingest(63 & !(Kind::EnemyDamage as u8), vec![damage(13)], expired);
+        batcher.ingest(63, vec![damage(13)], expired);
+        assert!(batcher.pending.is_empty());
+        batcher.ingest(63, vec![damage(14)], expired);
+        batcher.disconnect();
+        batcher.ingest(63, vec![damage(1)], expired);
+        assert!(batcher.pending.is_empty());
+        batcher.ingest(63, vec![damage(2)], expired);
+        assert_eq!(ready(&mut batcher, expired).unwrap().event.seq, 2);
+    }
+
+    #[test]
+    fn a_long_alert_leaves_a_silent_gap_before_the_next_hit() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let damage = |seq| event(seq, Kind::EnemyDamage, None, None);
+        batcher.ingest(63, vec![damage(2)], start);
+        assert!(ready(&mut batcher, start).is_some());
+        let finished = start + Duration::from_secs(2);
+        batcher.ingest(63, vec![damage(3)], finished);
+        batcher.playback_finished(finished);
+        let next = finished + POST_PLAYBACK_GAP;
+        assert!(ready(&mut batcher, next - Duration::from_millis(1)).is_none());
+        assert_eq!(ready(&mut batcher, next).unwrap().event.seq, 3);
+    }
+
+    #[test]
+    fn missing_audio_does_not_consume_cooldown_or_block_other_events() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        batcher.ingest(
+            63,
+            vec![
+                event(2, Kind::UnitProduced, None, None),
+                event(3, Kind::EnemyDamage, None, None),
+            ],
+            start,
         );
-        assert_eq!(sound_file("unit_produced"), Some("unit_produced.wav"));
-        assert_eq!(sound_file("enemy_damage"), Some("enemy_damage.wav"));
-        assert_eq!(sound_file("enemy_spotted"), Some("enemy_spotted.wav"));
-        assert_eq!(sound_file("unknown"), None);
+        assert!(batcher.take_ready::<()>(start, |_| None).is_none());
+        assert_eq!(
+            ready(&mut batcher, start + BATCH_WINDOW)
+                .unwrap()
+                .event
+                .kind,
+            Kind::UnitProduced
+        );
+    }
+
+    #[test]
+    fn selects_unit_then_category_then_legacy_or_new_prefix() {
+        let produced = event(2, Kind::UnitProduced, Some("tank"), Some("land"));
+        let all = [
+            ("voice/event/unit_produced.wav", 1),
+            ("voice/category/land.wav", 2),
+            ("voice/unit/tank.wav", 3),
+            ("unit_produced.wav", 4),
+        ];
+        assert_eq!(render(&produced, &all), Some(vec![1, 3]));
+        assert_eq!(render(&produced, &all[..2]), Some(vec![1, 2]));
+        assert_eq!(render(&produced, &all[1..]), Some(vec![4]));
+        assert_eq!(render(&produced, &all[..1]), None);
+        for (kind, path) in [
+            (Kind::UnitDestroyed, "voice/event/unit_destroyed.wav"),
+            (Kind::EnemyDestroyed, "voice/event/enemy_destroyed.wav"),
+        ] {
+            assert_eq!(
+                render(&event(2, kind, None, None), &[(path, 1)]),
+                Some(vec![1])
+            );
+        }
+    }
+
+    #[test]
+    fn damage_uses_current_phrase_even_without_a_victim_label() {
+        let damage = event(2, Kind::EnemyDamage, None, None);
+        let clips = [("voice/event/enemy_damage.wav", 1), ("enemy_damage.wav", 2)];
+        assert_eq!(render(&damage, &clips), Some(vec![1]));
+        assert_eq!(render(&damage, &clips[1..]), Some(vec![2]));
+    }
+
+    #[test]
+    fn caps_every_clip_and_legacy_fallback_at_one_eighth_full_scale() {
+        let full = [i16::MIN, i16::MAX, 0];
+        let wav = quiet_wav(&[&full, &full]).unwrap();
+        let decoded = decode_pcm(&wav).unwrap();
+        assert_eq!(&decoded[..3], &[-PCM_PEAK_LIMIT, PCM_PEAK_LIMIT - 1, 0]);
+        assert_eq!(&decoded[3..3 + CLIP_GAP_SAMPLES], vec![0; CLIP_GAP_SAMPLES]);
+        assert_eq!(&decoded[3 + CLIP_GAP_SAMPLES..], &decoded[..3]);
+        for kind in Kind::ALL
+            .into_iter()
+            .filter(|kind| kind.legacy_wav().is_some())
+        {
+            let wav = load_alert(&event(2, kind, None, None), |path| {
+                (Some(path) == kind.legacy_wav().map(Path::new)).then(|| full.to_vec())
+            })
+            .unwrap();
+            assert_eq!(
+                decode_pcm(&wav).unwrap(),
+                [-PCM_PEAK_LIMIT, PCM_PEAK_LIMIT - 1, 0]
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_quiet_samples_unchanged_and_attenuates_louder_samples_uniformly() {
+        let quiet = [1_000, -2_000, 4_000];
+        assert_eq!(decode_pcm(&quiet_wav(&[&quiet]).unwrap()).unwrap(), quiet);
+        let loud = [8_192];
+        let decoded = decode_pcm(&quiet_wav(&[&quiet, &loud]).unwrap()).unwrap();
+        assert_eq!(&decoded[..3], &[500, -1_000, 2_000]);
+        assert_eq!(decoded[3 + CLIP_GAP_SAMPLES], PCM_PEAK_LIMIT);
+    }
+
+    #[test]
+    fn trims_only_excess_padding_around_voice_and_keeps_internal_pauses() {
+        let margin = PCM_RATE * 60 / 1_000;
+        let mut clip = vec![4; margin + 7];
+        clip.extend([100, 0, 0, -100]);
+        clip.extend(vec![-4; margin + 9]);
+        let trimmed = trim_voice_padding(clip.clone()).unwrap();
+        assert_eq!(trimmed, clip[7..clip.len() - 9]);
+        assert_eq!(trim_voice_padding(vec![20, 0, -20]).unwrap(), [20, 0, -20]);
+        assert!(trim_voice_padding(vec![0, -4, 4]).is_none());
+    }
+
+    #[test]
+    fn handles_legacy_sample_rate_and_rejects_malformed_or_unsupported_wav() {
+        let mut wav = quiet_wav(&[&[2_000; 147]]).unwrap();
+        wav[24..28].copy_from_slice(&22_050_u32.to_le_bytes());
+        wav[28..32].copy_from_slice(&44_100_u32.to_le_bytes());
+        assert_eq!(decode_pcm(&wav).unwrap(), vec![2_000; 160]);
+        let mut padded = wav.clone();
+        padded.splice(12..12, *b"JUNK\x01\0\0\0x\0");
+        let size = (padded.len() - 8) as u32;
+        padded[4..8].copy_from_slice(&size.to_le_bytes());
+        assert_eq!(decode_pcm(&padded), decode_pcm(&wav));
+        for (at, byte) in [
+            (0, b'X'),
+            (4, 0),
+            (20, 3),
+            (22, 2),
+            (24, 0),
+            (32, 4),
+            (34, 8),
+            (40, 0xff),
+        ] {
+            let mut invalid = wav.clone();
+            invalid[at] = byte;
+            assert!(decode_pcm(&invalid).is_none(), "byte {at}");
+        }
+        assert!(decode_pcm(&wav[..wav.len() - 1]).is_none());
+        let overlong = vec![0; PCM_RATE * MAX_CLIP_SECONDS + 1];
+        assert!(decode_pcm(&quiet_wav(&[&overlong]).unwrap()).is_none());
+        assert!(quiet_wav(&[&overlong, &overlong]).is_none());
     }
 }

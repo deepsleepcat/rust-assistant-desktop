@@ -98,11 +98,13 @@ public final class AgentV17 {
                     s.setSoTimeout(1000);
                     String line = br.readLine();
                     String cmd = (line == null) ? "" : line.trim();
-                    if (cmd.equals("voice events")) {
-                        w.write(VoiceEvents.pollPlayer());
+                    if (cmd.equals("voice events v2")) {
+                        w.write(VoiceEvents.pollPlayer(true));
+                    } else if (cmd.equals("voice events")) {
+                        w.write(VoiceEvents.pollPlayer(false));
                     } else if (cmd.equals("events")) {
                         // 只返回游戏线程已采集的事件文本；TCP 线程不读取游戏对象。
-                        w.write(VoiceEvents.drain());
+                        w.write(VoiceEvents.drain(false));
                     } else if (cmd.equals("dump seen") || cmd.equals("dump visible")
                             || cmd.equals("seen") || cmd.equals("visible")) {
                         // 新只读视野命令：只返回游戏线程新生成的快照，绝不直读/兜底。
@@ -489,9 +491,20 @@ public final class AgentV17 {
         }
 
         boolean isVisible(com.corrodinggames.rts.game.units.y target) {
+            return target != null && !target.bV && isVoiceObservable(target);
+        }
+
+        // Voice checks the same gates on the final position of a previously visible unit.
+        boolean isVoiceObservable(com.corrodinggames.rts.game.units.y target) {
             try {
-                if (target == null || target.bV || target.bX == null) return false;
+                if (target == null || target.bX == null) return false;
                 if (target.bX.k < 0 || target.bX.r == team.r) return false;
+                if (grid == null) {
+                    return Float.isFinite(target.eo) && Float.isFinite(target.ep)
+                            && target.eo >= 0 && target.ep >= 0
+                            && target.eo * scaleX < gridW && target.ep * scaleY < gridH
+                            && hiddenDrawReason(target) == null;
+                }
                 V17VisionRules.Classification c = V17VisionRules.classifyInValidatedGrid(
                         grid, gridW, gridH, scaleX, scaleY, target.eo, target.ep);
                 return V17VisionRules.VIS_VISIBLE.equals(c.vis) && hiddenDrawReason(target) == null;
@@ -501,7 +514,15 @@ public final class AgentV17 {
         }
     }
 
+    static FoeVisibility voiceFoeVisibility(com.corrodinggames.rts.game.n team) {
+        return foeVisibility(team, true);
+    }
+
     static FoeVisibility foeVisibility(com.corrodinggames.rts.game.n team) {
+        return foeVisibility(team, false);
+    }
+
+    private static FoeVisibility foeVisibility(com.corrodinggames.rts.game.n team, boolean allowNoFog) {
         try {
             com.corrodinggames.rts.gameFramework.l engine = com.corrodinggames.rts.gameFramework.l.B();
             if (engine == null || engine.bs == null || engine.bL == null || team == null) return null;
@@ -512,6 +533,10 @@ public final class AgentV17 {
             float scaleY = fc.getField("s").getFloat(engine.bL);
             boolean enabled = fc.getField("E").getBoolean(engine.bL);
             byte[][] grid = team.N;
+            if (allowNoFog && !enabled && gridW > 0 && gridH > 0
+                    && Float.isFinite(scaleX) && Float.isFinite(scaleY) && scaleX > 0 && scaleY > 0) {
+                return new FoeVisibility(team, null, gridW, gridH, scaleX, scaleY);
+            }
             if (!V17VisionRules.R_OK.equals(
                     V17VisionRules.gridProblem(grid, gridW, gridH, scaleX, scaleY, enabled))) return null;
             return new FoeVisibility(team, grid, gridW, gridH, scaleX, scaleY);

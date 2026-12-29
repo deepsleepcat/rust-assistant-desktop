@@ -46,12 +46,13 @@ function ModDialogContent() {
 
   if (!kind) return null
   if (kind === 'check' && checkResult) {
-    return <CheckModal title="单位检查结果" scanned={`已扫描 ${checkResult.fileCount} 个 INI 文件，识别 ${checkResult.unitCount} 个单位`} issues={checkResult.issues} onClose={() => setModDialog(null)} />
+    return <CheckModal title="单位检查结果" source="单位检查" scanned={`已扫描 ${checkResult.fileCount} 个 INI 文件，识别 ${checkResult.unitCount} 个单位`} issues={checkResult.issues} onClose={() => setModDialog(null)} />
   }
 
   if (kind === 'preflight' && preflight) {
     return <CheckModal
       title="运行前检查"
+      source="运行前检查"
       issues={preflight.status === 'done' ? preflight.result.issues.map((issue) => ({ ...issue, level: issue.severity })) : []}
       pending={preflight.status === 'checking'}
       failure={preflight.status === 'failed' ? preflight.message : undefined}

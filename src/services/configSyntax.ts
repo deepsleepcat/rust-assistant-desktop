@@ -48,7 +48,10 @@ export interface ConfigIni {
 
 export const UNCLOSED_MULTILINE_MESSAGE = '多行字符串缺少结尾的 """'
 
-export function parseConfigIni(content: string): ConfigIni {
+export function parseConfigIni(
+  content: string,
+  onMultilineDeclaration?: (entry: Pick<ConfigEntry, 'section' | 'key' | 'line'>) => void,
+): ConfigIni {
   const lines = content.split(/\r\n|\r|\n/)
   const sections: ConfigSection[] = []
   const keyValues: ConfigEntry[] = []
@@ -70,6 +73,11 @@ export function parseConfigIni(content: string): ConfigIni {
       const parts = text.split('"""')
       const odd = parts.length % 2 === 0
       const wasOpen = pending !== undefined
+      if (!wasOpen && onMultilineDeclaration) {
+        const separator = findKeyValueSeparator(text.slice(0, triple))
+        const key = separator < 0 ? '' : text.slice(0, separator).trim()
+        if (key) onMultilineDeclaration({ section: current?.name, key, line: entryLine })
+      }
       pending ??= { line: i + 1, from: from + bom + triple, to: from + bom + triple + 3 }
       if (odd !== wasOpen) continue
       pending = undefined

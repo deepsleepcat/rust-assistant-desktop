@@ -2,7 +2,7 @@
  * 界面进程（React）与主进程（Electron）之间的通信契约。
  * 所有文件操作都必须携带 rootPath（项目根目录），主进程会校验路径范围。
  */
-import type { AiChatParams, AiCheckResult, AiHistoryMeta, AiProviderInfo, AiSettings, AiStreamEvent } from './ai'
+import type { AiChatParams, AiCheckResult, AiHistoryMeta, AiStreamEvent, AiStreamResult } from './ai'
 import type { PluginFile, PluginImportKind, PluginManifest } from '../features/plugins'
 
 export interface CheckLocation {
@@ -594,27 +594,17 @@ export interface BridgeApi {
     configSet(rootPath: string, key: string, value: string): Promise<{ ok: boolean; message?: string }>
   }
   ai: {
-    /** 健康检查：验证 Key/连接 */
-    check(settings: AiSettings): Promise<AiCheckResult>
-    /** DeepSeek API Key 保管：Key 只写主进程 safeStorage，任何响应不回传 Key 本体 */
-    deepSeekKey: {
-      save(key: string): Promise<{ ok: boolean }>
-      status(): Promise<{ configured: boolean }>
-      clear(): Promise<{ ok: boolean }>
-    }
-    /** 提供者信息列表（设置面板展示） */
-    info(): Promise<{ providers: AiProviderInfo[] }>
-    /** 开始流式对话；返回事件通道，通过 onAiEvent 订阅 */
-    stream(params: AiChatParams, settings: AiSettings, projectRoot: string): Promise<string>
-    approve(response: { id: string; approved: boolean }): Promise<boolean>
-    /** 中止当前 AI 流（渲染层看门狗超时用）：拒绝在途审批 + 释放主进程 AI 锁 */
-    streamAbort(): Promise<{ aborted: boolean }>
+    check(): Promise<AiCheckResult>
+    stream(params: AiChatParams, projectRoot: string): Promise<AiStreamResult>
+    approve(response: { id: string; approved: boolean; requestId?: string }): Promise<boolean>
+    /** 请求停止当前 AI 流；返回的是“已接收停止请求”，不是最终 stopped 结果。 */
+    streamAbort(requestId?: string): Promise<{ aborted: boolean; requestId?: string }>
     /** 某文件的 AI 修改历史（元数据：id/时间/大小；内容在恢复时由主进程读取） */
     historyList(rootPath: string, relPath: string): Promise<AiHistoryMeta[]>
     /** 恢复到指定历史版本（写回磁盘；快照为「新建」时删除文件并返回 deleted） */
     historyRestore(rootPath: string, relPath: string, snapshotId: string): Promise<{ ok: boolean; message?: string; deleted?: boolean }>
-    /** M26-3 自纠闭环：把写后质检结果回传给主进程（空串 = 无问题，立即释放等待；返回是否被当前流接收） */
-    feedbackLint(message: string): Promise<boolean>
+    /** M26-3 自纠闭环：把写后质检结果回传给主进程，并按工具调用 ID 汇总同轮写入反馈。 */
+    feedbackLint(message: string, requestId?: string, toolCallId?: string): Promise<boolean>
     onAiEvent(callback: (event: AiStreamEvent) => void): () => void
   }
 }

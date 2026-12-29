@@ -11,10 +11,9 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import type { BridgeApi, CommunityAuthStatus, CommunityAuthUser } from '../types/bridge'
-import type { Conversation } from '../types/domain'
 import { getBridge } from '../services/bridge'
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../utils/settings'
-import { sortConversations } from '../utils/conversation'
+import { lastConversationInProject, sortConversations } from '../utils/conversation'
 import { createAiSlice } from './slices/aiSlice'
 import { createConversationSlice } from './slices/conversationSlice'
 import { createProjectSlice } from './slices/projectSlice'
@@ -106,21 +105,33 @@ export function createWorkspaceStore(bridge: BridgeApi) {
           get().notify(`数据保存失败，部分内容可能未写入：${msg}`)
           return
         }
-        // 超限：每个对话只保留最近 100 条消息（旧消息在长对话里价值最低），重试一次
+        // 超限：基于重试时的最新 store 状态裁剪，避免异步等待期间覆盖流式追加的新消息。
+        const latest = get()
+        const latestConversations = latest.conversations
+        const trimmedConversations = latestConversations.map((c) => ({
+          ...c,
+          messages: c.messages.length > 100 ? c.messages.slice(-100) : c.messages,
+        }))
         const trimmed = {
-          ...(payload as Record<string, unknown>),
-          conversations: ((payload as { conversations?: Conversation[] }).conversations ?? []).map((c) => ({
-            ...c,
-            messages: c.messages.length > 100 ? c.messages.slice(-100) : c.messages,
-          })),
+          projects: latest.projects,
+          activeProjectId: latest.activeProjectId,
+          conversations: trimmedConversations,
+          lastActiveConversationByProject: latest.lastActiveConversationByProject,
+          bookmarks: latest.bookmarks,
         }
         try {
           await bridge.store.set('workspace', trimmed)
-          // 成功：本地也同步裁剪（避免下次 persist 再次超限）
+          // 只裁剪仍与重试快照共享同一 messages 数组的对话；异步期间继续更新的内容保留在内存中。
+          const trimmedById = new Map(trimmedConversations.map((c) => [c.id, c]))
+          const snapshotById = new Map(latestConversations.map((c) => [c.id, c]))
           set({
-            conversations: ((payload as { conversations?: Conversation[] }).conversations ?? []).map((c) =>
-              c.messages.length > 100 ? { ...c, messages: c.messages.slice(-100) } : c,
-            ),
+            conversations: get().conversations.map((conversation) => {
+              const snapshot = snapshotById.get(conversation.id)
+              const trimmedConversation = trimmedById.get(conversation.id)
+              return snapshot && trimmedConversation && conversation.messages === snapshot.messages
+                ? trimmedConversation
+                : conversation
+            }),
           })
           get().notify('对话历史过长，已自动保留每个对话最近 100 条消息')
         } catch (err2) {
@@ -168,12 +179,15 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       conversations: [],
       lastActiveConversationByProject: {},
       activeConversationId: null,
+      aiContextDrafts: {},
+      aiComposerRequest: null,
       treeRoot: null,
       treeError: null,
       bookmarks: [],
       openTabs: [],
       activeTabId: null,
       editorPos: { line: 1, col: 1 },
+      editorSelection: null,
       settingsOpen: false,
       settingsTab: 'appearance',
       settingsReturnSurface: 'editor',
@@ -200,6 +214,7 @@ export function createWorkspaceStore(bridge: BridgeApi) {
       confirm: null,
       toast: null,
       aiStreamingConversationId: null,
+      aiStopping: false,
       pendingApproval: null,
       pendingLspApproval: null,
       editorJump: null,
@@ -292,16 +307,20 @@ export function createWorkspaceStore(bridge: BridgeApi) {
             bridge.appInfo(),
           ])
           const ws = (workspace ?? {}) as Partial<Pick<WorkspaceStoreState, 'projects' | 'activeProjectId' | 'conversations' | 'lastActiveConversationByProject' | 'bookmarks'>>
+          const projects = Array.isArray(ws.projects) ? ws.projects : []
+          const activeProjectId = projects.find((project) => project.id === ws.activeProjectId)?.id ?? null
+          const conversations = Array.isArray(ws.conversations) ? ws.conversations : []
+          const lastActiveConversationByProject = ws.lastActiveConversationByProject && typeof ws.lastActiveConversationByProject === 'object'
+            ? ws.lastActiveConversationByProject
+            : {}
           set({
             version: info?.version ?? '0.1.0',
             settings: sanitizeSettings(settings),
-            projects: Array.isArray(ws.projects) ? ws.projects : [],
-            activeProjectId: typeof ws.activeProjectId === 'string' ? ws.activeProjectId : null,
-            conversations: Array.isArray(ws.conversations) ? ws.conversations : [],
-            lastActiveConversationByProject:
-              ws.lastActiveConversationByProject && typeof ws.lastActiveConversationByProject === 'object'
-                ? ws.lastActiveConversationByProject
-                : {},
+            projects,
+            activeProjectId,
+            conversations,
+            lastActiveConversationByProject,
+            activeConversationId: lastConversationInProject(conversations, lastActiveConversationByProject, activeProjectId),
             bookmarks: Array.isArray(ws.bookmarks)
               ? (ws.bookmarks as Array<{ path?: string; name?: string; projectId?: string; isDirectory?: boolean }>)
                   // 旧版本收藏没有 projectId/isDirectory：无法归属项目，丢弃避免误操作

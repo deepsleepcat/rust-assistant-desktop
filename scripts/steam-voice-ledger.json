@@ -1,0 +1,3962 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "nativeEnum": {
+      "file": "game-lib.jar",
+      "class": "com.corrodinggames.rts.game.units.ar",
+      "keyMethod": "v() -> name()",
+      "sha256": "8a550a37e2d8a5430866090d4e7d5892f9010b47f52a5a09350fc66c620deec9"
+    },
+    "ini": {
+      "directory": "assets/units",
+      "key": "[core] name",
+      "skipped": "[core] dont_load: true",
+      "aliasesAreKeys": false
+    },
+    "zhCn": {
+      "file": "assets/translations/Strings_zh_cn.properties",
+      "sha256": "868defead2bf1599c82a7ec6bbfd73e8393a9839aa54020a0248a2e219a1ada0",
+      "lookup": "units.<displayLocaleKey>.name then units.<exact key>.name; accept Chinese values only"
+    }
+  },
+  "audio": {
+    "synth": "System.Speech",
+    "voice": "Microsoft Huihui Desktop",
+    "culture": "zh-CN",
+    "rate": 0,
+    "encoding": "PCM",
+    "sampleRate": 22050,
+    "bitsPerSample": 16,
+    "channels": 1,
+    "peakLimitDbfs": -18
+  },
+  "counts": {
+    "native": 52,
+    "ini": 121,
+    "excludedIni": 10,
+    "officialZh": 134,
+    "manualZh": 39
+  },
+  "units": [
+    {
+      "type": "native",
+      "key": "extractor",
+      "source": {
+        "enumIndex": 0
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractor.wav"
+    },
+    {
+      "type": "native",
+      "key": "landFactory",
+      "source": {
+        "enumIndex": 1
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.landFactory.name",
+      "zhLookups": [
+        {
+          "property": "units.landFactory.name",
+          "value": "陆军工厂"
+        }
+      ],
+      "zhName": "陆军工厂",
+      "spoken": "陆军工厂",
+      "wav": "unit/landFactory.wav"
+    },
+    {
+      "type": "native",
+      "key": "airFactory",
+      "source": {
+        "enumIndex": 2
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.airFactory.name",
+      "zhLookups": [
+        {
+          "property": "units.airFactory.name",
+          "value": "空军基地"
+        }
+      ],
+      "zhName": "空军基地",
+      "spoken": "空军基地",
+      "wav": "unit/airFactory.wav"
+    },
+    {
+      "type": "native",
+      "key": "seaFactory",
+      "source": {
+        "enumIndex": 3
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.seaFactory.name",
+      "zhLookups": [
+        {
+          "property": "units.seaFactory.name",
+          "value": "海军基地"
+        }
+      ],
+      "zhName": "海军基地",
+      "spoken": "海军基地",
+      "wav": "unit/seaFactory.wav"
+    },
+    {
+      "type": "native",
+      "key": "commandCenter",
+      "source": {
+        "enumIndex": 4
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.commandCenter.name",
+      "zhLookups": [
+        {
+          "property": "units.commandCenter.name",
+          "value": "指挥中心"
+        }
+      ],
+      "zhName": "指挥中心",
+      "spoken": "指挥中心",
+      "wav": "unit/commandCenter.wav"
+    },
+    {
+      "type": "native",
+      "key": "turret",
+      "source": {
+        "enumIndex": 5
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret.name",
+      "zhLookups": [
+        {
+          "property": "units.turret.name",
+          "value": "炮塔"
+        }
+      ],
+      "zhName": "炮塔",
+      "spoken": "炮塔",
+      "wav": "unit/turret.wav"
+    },
+    {
+      "type": "native",
+      "key": "antiAirTurret",
+      "source": {
+        "enumIndex": 6
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurret.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurret.name",
+          "value": "防空炮塔"
+        }
+      ],
+      "zhName": "防空炮塔",
+      "spoken": "防空炮塔",
+      "wav": "unit/antiAirTurret.wav"
+    },
+    {
+      "type": "native",
+      "key": "builder",
+      "source": {
+        "enumIndex": 7
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.builder.name",
+      "zhLookups": [
+        {
+          "property": "units.builder.name",
+          "value": "建造者"
+        }
+      ],
+      "zhName": "建造者",
+      "spoken": "建造者",
+      "wav": "unit/builder.wav"
+    },
+    {
+      "type": "native",
+      "key": "tank",
+      "source": {
+        "enumIndex": 8
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.tank.name",
+      "zhLookups": [
+        {
+          "property": "units.tank.name",
+          "value": "坦克"
+        }
+      ],
+      "zhName": "坦克",
+      "spoken": "坦克",
+      "wav": "unit/tank.wav"
+    },
+    {
+      "type": "native",
+      "key": "hoverTank",
+      "source": {
+        "enumIndex": 9
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.hoverTank.name",
+      "zhLookups": [
+        {
+          "property": "units.hoverTank.name",
+          "value": "悬浮坦克"
+        }
+      ],
+      "zhName": "悬浮坦克",
+      "spoken": "悬浮坦克",
+      "wav": "unit/hoverTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "artillery",
+      "source": {
+        "enumIndex": 10
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.artillery.name",
+      "zhLookups": [
+        {
+          "property": "units.artillery.name",
+          "value": "自行火炮"
+        }
+      ],
+      "zhName": "自行火炮",
+      "spoken": "自行火炮",
+      "wav": "unit/artillery.wav"
+    },
+    {
+      "type": "native",
+      "key": "helicopter",
+      "source": {
+        "enumIndex": 11
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.helicopter.name",
+      "zhLookups": [
+        {
+          "property": "units.helicopter.name",
+          "value": "直升机"
+        }
+      ],
+      "zhName": "直升机",
+      "spoken": "直升机",
+      "wav": "unit/helicopter.wav"
+    },
+    {
+      "type": "native",
+      "key": "airShip",
+      "source": {
+        "enumIndex": 12
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.airShip.name",
+      "zhLookups": [
+        {
+          "property": "units.airShip.name",
+          "value": "拦截机"
+        }
+      ],
+      "zhName": "拦截机",
+      "spoken": "拦截机",
+      "wav": "unit/airShip.wav"
+    },
+    {
+      "type": "native",
+      "key": "gunShip",
+      "source": {
+        "enumIndex": 13
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.gunShip.name",
+      "zhLookups": [
+        {
+          "property": "units.gunShip.name",
+          "value": "武装直升机"
+        }
+      ],
+      "zhName": "武装直升机",
+      "spoken": "武装直升机",
+      "wav": "unit/gunShip.wav"
+    },
+    {
+      "type": "native",
+      "key": "missileShip",
+      "source": {
+        "enumIndex": 14
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.missileShip.name",
+      "zhLookups": [
+        {
+          "property": "units.missileShip.name",
+          "value": "导弹舰"
+        }
+      ],
+      "zhName": "导弹舰",
+      "spoken": "导弹舰",
+      "wav": "unit/missileShip.wav"
+    },
+    {
+      "type": "native",
+      "key": "gunBoat",
+      "source": {
+        "enumIndex": 15
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.gunBoat.name",
+      "zhLookups": [
+        {
+          "property": "units.gunBoat.name",
+          "value": "机枪艇"
+        }
+      ],
+      "zhName": "机枪艇",
+      "spoken": "机枪艇",
+      "wav": "unit/gunBoat.wav"
+    },
+    {
+      "type": "native",
+      "key": "megaTank",
+      "source": {
+        "enumIndex": 16
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.megaTank.name",
+      "zhLookups": [
+        {
+          "property": "units.megaTank.name",
+          "value": "超级坦克"
+        }
+      ],
+      "zhName": "超级坦克",
+      "spoken": "超级坦克",
+      "wav": "unit/megaTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "laserTank",
+      "source": {
+        "enumIndex": 17
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.laserTank.name",
+      "zhLookups": [
+        {
+          "property": "units.laserTank.name",
+          "value": "激光坦克"
+        }
+      ],
+      "zhName": "激光坦克",
+      "spoken": "激光坦克",
+      "wav": "unit/laserTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "hovercraft",
+      "source": {
+        "enumIndex": 18
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.hovercraft.name",
+      "zhLookups": [
+        {
+          "property": "units.hovercraft.name",
+          "value": "登陆艇"
+        }
+      ],
+      "zhName": "登陆艇",
+      "spoken": "登陆艇",
+      "wav": "unit/hovercraft.wav"
+    },
+    {
+      "type": "native",
+      "key": "ladybug",
+      "source": {
+        "enumIndex": 19
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.ladybug.name",
+      "zhLookups": [
+        {
+          "property": "units.ladybug.name",
+          "value": "瓢虫"
+        }
+      ],
+      "zhName": "瓢虫",
+      "spoken": "瓢虫",
+      "wav": "unit/ladybug.wav"
+    },
+    {
+      "type": "native",
+      "key": "battleShip",
+      "source": {
+        "enumIndex": 20
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.battleShip.name",
+      "zhLookups": [
+        {
+          "property": "units.battleShip.name",
+          "value": "战列舰"
+        }
+      ],
+      "zhName": "战列舰",
+      "spoken": "战列舰",
+      "wav": "unit/battleShip.wav"
+    },
+    {
+      "type": "native",
+      "key": "tankDestroyer",
+      "source": {
+        "enumIndex": 21
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.tankDestroyer.name",
+      "zhLookups": [
+        {
+          "property": "units.tankDestroyer.name",
+          "value": "坦克杀手"
+        }
+      ],
+      "zhName": "坦克杀手",
+      "spoken": "坦克杀手",
+      "wav": "unit/tankDestroyer.wav"
+    },
+    {
+      "type": "native",
+      "key": "heavyTank",
+      "source": {
+        "enumIndex": 22
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyTank.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyTank.name",
+          "value": "重型坦克"
+        }
+      ],
+      "zhName": "重型坦克",
+      "spoken": "重型坦克",
+      "wav": "unit/heavyTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "heavyHoverTank",
+      "source": {
+        "enumIndex": 23
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyHoverTank.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyHoverTank.name",
+          "value": "重型气垫坦克"
+        }
+      ],
+      "zhName": "重型气垫坦克",
+      "spoken": "重型气垫坦克",
+      "wav": "unit/heavyHoverTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "laserDefence",
+      "source": {
+        "enumIndex": 24
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.laserDefence.name",
+      "zhLookups": [
+        {
+          "property": "units.laserDefence.name",
+          "value": "激光防御塔"
+        }
+      ],
+      "zhName": "激光防御塔",
+      "spoken": "激光防御塔",
+      "wav": "unit/laserDefence.wav"
+    },
+    {
+      "type": "native",
+      "key": "dropship",
+      "source": {
+        "enumIndex": 25
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.dropship.name",
+      "zhLookups": [
+        {
+          "property": "units.dropship.name",
+          "value": "运输机"
+        }
+      ],
+      "zhName": "运输机",
+      "spoken": "运输机",
+      "wav": "unit/dropship.wav"
+    },
+    {
+      "type": "native",
+      "key": "tree",
+      "source": {
+        "enumIndex": 26
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.tree.name",
+      "zhLookups": [
+        {
+          "property": "units.tree.name",
+          "value": "树"
+        }
+      ],
+      "zhName": "树",
+      "spoken": "树",
+      "wav": "unit/tree.wav"
+    },
+    {
+      "type": "native",
+      "key": "repairbay",
+      "source": {
+        "enumIndex": 27
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.repairbay.name",
+      "zhLookups": [
+        {
+          "property": "units.repairbay.name",
+          "value": "修复湾"
+        }
+      ],
+      "zhName": "修复湾",
+      "spoken": "修复湾",
+      "wav": "unit/repairbay.wav"
+    },
+    {
+      "type": "native",
+      "key": "NukeLaucher",
+      "source": {
+        "enumIndex": 28
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.NukeLaucher.name",
+      "zhLookups": [
+        {
+          "property": "units.NukeLaucher.name",
+          "value": "核弹发射井"
+        }
+      ],
+      "zhName": "核弹发射井",
+      "spoken": "核弹发射井",
+      "wav": "unit/NukeLaucher.wav"
+    },
+    {
+      "type": "native",
+      "key": "AntiNukeLaucher",
+      "source": {
+        "enumIndex": 29
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.AntiNukeLaucher.name",
+      "zhLookups": [
+        {
+          "property": "units.AntiNukeLaucher.name",
+          "value": "反核防御"
+        }
+      ],
+      "zhName": "反核防御",
+      "spoken": "反核防御",
+      "wav": "unit/AntiNukeLaucher.wav"
+    },
+    {
+      "type": "native",
+      "key": "mammothTank",
+      "source": {
+        "enumIndex": 30
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mammothTank.name",
+      "zhLookups": [
+        {
+          "property": "units.mammothTank.name",
+          "value": "猛犸坦克"
+        }
+      ],
+      "zhName": "猛犸坦克",
+      "spoken": "猛犸坦克",
+      "wav": "unit/mammothTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "experimentalTank",
+      "source": {
+        "enumIndex": 31
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalTank.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalTank.name",
+          "value": "实验坦克"
+        }
+      ],
+      "zhName": "实验坦克",
+      "spoken": "实验坦克",
+      "wav": "unit/experimentalTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "experimentalLandFactory",
+      "source": {
+        "enumIndex": 32
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalLandFactory.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalLandFactory.name",
+          "value": "实验工厂"
+        }
+      ],
+      "zhName": "实验工厂",
+      "spoken": "实验工厂",
+      "wav": "unit/experimentalLandFactory.wav"
+    },
+    {
+      "type": "native",
+      "key": "crystalResource",
+      "source": {
+        "enumIndex": 33
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.crystalResource.name",
+      "zhLookups": [
+        {
+          "property": "units.crystalResource.name",
+          "value": "水晶"
+        }
+      ],
+      "zhName": "水晶",
+      "spoken": "水晶",
+      "wav": "unit/crystalResource.wav"
+    },
+    {
+      "type": "native",
+      "key": "wall_v",
+      "source": {
+        "enumIndex": 34
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.wall_v.name",
+      "zhLookups": [
+        {
+          "property": "units.wall_v.name",
+          "value": "墙 (V)"
+        }
+      ],
+      "zhName": "墙 (V)",
+      "spoken": "纵向墙",
+      "wav": "unit/wall_v.wav"
+    },
+    {
+      "type": "native",
+      "key": "fabricator",
+      "source": {
+        "enumIndex": 35
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.fabricator.name",
+      "zhLookups": [
+        {
+          "property": "units.fabricator.name",
+          "value": "资源制造仪"
+        }
+      ],
+      "zhName": "资源制造仪",
+      "spoken": "资源制造仪",
+      "wav": "unit/fabricator.wav"
+    },
+    {
+      "type": "native",
+      "key": "attackSubmarine",
+      "source": {
+        "enumIndex": 36
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.attackSubmarine.name",
+      "zhLookups": [
+        {
+          "property": "units.attackSubmarine.name",
+          "value": "潜水艇"
+        }
+      ],
+      "zhName": "潜水艇",
+      "spoken": "潜水艇",
+      "wav": "unit/attackSubmarine.wav"
+    },
+    {
+      "type": "native",
+      "key": "builderShip",
+      "source": {
+        "enumIndex": 37
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.builderShip.name",
+      "zhLookups": [
+        {
+          "property": "units.builderShip.name",
+          "value": "海上建造者"
+        }
+      ],
+      "zhName": "海上建造者",
+      "spoken": "海上建造者",
+      "wav": "unit/builderShip.wav"
+    },
+    {
+      "type": "native",
+      "key": "amphibiousJet",
+      "source": {
+        "enumIndex": 38
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.amphibiousJet.name",
+      "zhLookups": [
+        {
+          "property": "units.amphibiousJet.name",
+          "value": "两栖喷气机"
+        }
+      ],
+      "zhName": "两栖喷气机",
+      "spoken": "两栖喷气机",
+      "wav": "unit/amphibiousJet.wav"
+    },
+    {
+      "type": "native",
+      "key": "supplyDepot",
+      "source": {
+        "enumIndex": 39
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.supplyDepot.name",
+      "zhLookups": [
+        {
+          "property": "units.supplyDepot.name",
+          "value": "供应站"
+        }
+      ],
+      "zhName": "供应站",
+      "spoken": "供应站",
+      "wav": "unit/supplyDepot.wav"
+    },
+    {
+      "type": "native",
+      "key": "experimentalHoverTank",
+      "source": {
+        "enumIndex": 40
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalHoverTank.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalHoverTank.name",
+          "value": "概念型悬浮坦克"
+        }
+      ],
+      "zhName": "概念型悬浮坦克",
+      "spoken": "概念型悬浮坦克",
+      "wav": "unit/experimentalHoverTank.wav"
+    },
+    {
+      "type": "native",
+      "key": "turret_artillery",
+      "source": {
+        "enumIndex": 41
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_artillery.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_artillery.name",
+          "value": "火炮"
+        }
+      ],
+      "zhName": "火炮",
+      "spoken": "火炮",
+      "wav": "unit/turret_artillery.wav"
+    },
+    {
+      "type": "native",
+      "key": "turret_flamethrower",
+      "source": {
+        "enumIndex": 42
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_flamethrower.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_flamethrower.name",
+          "value": "火焰喷射器"
+        }
+      ],
+      "zhName": "火焰喷射器",
+      "spoken": "火焰喷射器",
+      "wav": "unit/turret_flamethrower.wav"
+    },
+    {
+      "type": "native",
+      "key": "fogRevealer",
+      "source": {
+        "enumIndex": 43
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.fogRevealer.name",
+          "value": "system_fogRevealer"
+        }
+      ],
+      "zhName": "迷雾揭示器",
+      "spoken": "迷雾揭示器",
+      "wav": "unit/fogRevealer.wav"
+    },
+    {
+      "type": "native",
+      "key": "spreadingFire",
+      "source": {
+        "enumIndex": 44
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.spreadingFire.name",
+      "zhLookups": [
+        {
+          "property": "units.spreadingFire.name",
+          "value": "火"
+        }
+      ],
+      "zhName": "火",
+      "spoken": "火",
+      "wav": "unit/spreadingFire.wav"
+    },
+    {
+      "type": "native",
+      "key": "antiAirTurretT2",
+      "source": {
+        "enumIndex": 45
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurretT2.name",
+          "value": "T2 - 防空炮塔"
+        }
+      ],
+      "zhName": "T2 - 防空炮塔",
+      "spoken": "二级防空炮塔",
+      "wav": "unit/antiAirTurretT2.wav"
+    },
+    {
+      "type": "native",
+      "key": "turretT2",
+      "source": {
+        "enumIndex": 46
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.turretT2.name",
+          "value": "机枪 T2"
+        }
+      ],
+      "zhName": "机枪 T2",
+      "spoken": "二级机枪",
+      "wav": "unit/turretT2.wav"
+    },
+    {
+      "type": "native",
+      "key": "turretT3",
+      "source": {
+        "enumIndex": 47
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turretT3.name",
+      "zhLookups": [
+        {
+          "property": "units.turretT3.name",
+          "value": "重机枪塔 T3"
+        }
+      ],
+      "zhName": "重机枪塔 T3",
+      "spoken": "三级重机枪塔",
+      "wav": "unit/turretT3.wav"
+    },
+    {
+      "type": "native",
+      "key": "damagingBorder",
+      "source": {
+        "enumIndex": 48
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.damagingBorder.name",
+          "value": null
+        }
+      ],
+      "zhName": "伤害边界",
+      "spoken": "伤害边界",
+      "wav": "unit/damagingBorder.wav"
+    },
+    {
+      "type": "native",
+      "key": "zoneMarker",
+      "source": {
+        "enumIndex": 49
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.zoneMarker.name",
+          "value": null
+        }
+      ],
+      "zhName": "区域标记",
+      "spoken": "区域标记",
+      "wav": "unit/zoneMarker.wav"
+    },
+    {
+      "type": "native",
+      "key": "editorOrBuilder",
+      "source": {
+        "enumIndex": 50
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.editorOrBuilder.name",
+          "value": null
+        }
+      ],
+      "zhName": "沙盒编辑器",
+      "spoken": "沙盒编辑器",
+      "wav": "unit/editorOrBuilder.wav"
+    },
+    {
+      "type": "native",
+      "key": "dummyNonUnitWithTeam",
+      "source": {
+        "enumIndex": 51
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.dummyNonUnitWithTeam.name",
+          "value": null
+        }
+      ],
+      "zhName": "阵营占位对象",
+      "spoken": "阵营占位对象",
+      "wav": "unit/dummyNonUnitWithTeam.wav"
+    },
+    {
+      "type": "ini",
+      "key": "aaBeamGunship",
+      "source": {
+        "file": "assets/units/aa_beam_gunship/aa_beam_gunship.ini",
+        "sha256": "1c0d46149ef50105e1c836a7fdade338bba079773d751803646a374ec67ed4b4",
+        "displayLocaleKey": "aaBeamGunship",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.aaBeamGunship.name",
+      "zhLookups": [
+        {
+          "property": "units.aaBeamGunship.name",
+          "value": "AA激光射束战机"
+        }
+      ],
+      "zhName": "AA激光射束战机",
+      "spoken": "防空激光射束战机",
+      "wav": "unit/aaBeamGunship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "aaBeamGunship_afterburn",
+      "source": {
+        "file": "assets/units/aa_beam_gunship/aa_beam_gunship_afterburn.ini",
+        "sha256": "d785afe3fb36b5538d95773ef1688b701d0f09209697f078df2a0d77b153874f",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "aa_beam_gunship.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.aaBeamGunship_afterburn.name",
+          "value": null
+        }
+      ],
+      "zhName": "防空激光射束战机，加力状态",
+      "spoken": "防空激光射束战机，加力状态",
+      "wav": "unit/aaBeamGunship_afterburn.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_amphibiousJet",
+      "source": {
+        "file": "assets/units/amphibious_jet/amphibious_jet.ini",
+        "sha256": "0824704b62d7732023a94555e85433c2f85495e845a45f2f63b9a4094a372b6c",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.c_amphibiousJet.name",
+          "value": null
+        }
+      ],
+      "zhName": "两栖喷气机",
+      "spoken": "两栖喷气机",
+      "wav": "unit/c_amphibiousJet.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_amphibiousJet_transition",
+      "source": {
+        "file": "assets/units/amphibious_jet/amphibious_jet_transition.ini",
+        "sha256": "d16265913c452bb3dfd453c5a1d24f5c9a4eb2e82e12326e8e7c2f6114ac792c",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": "NONE",
+        "copyFrom": "amphibious_jet.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.c_amphibiousJet_transition.name",
+          "value": null
+        }
+      ],
+      "zhName": "两栖喷气机，切换状态",
+      "spoken": "两栖喷气机，切换状态",
+      "wav": "unit/c_amphibiousJet_transition.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_amphibiousJet_underwater",
+      "source": {
+        "file": "assets/units/amphibious_jet/amphibious_jet_underwater.ini",
+        "sha256": "781c320fc7572873e1d144190b7491a604b9eaf888c94b6c4b85e503c5ba67c1",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": "NONE",
+        "copyFrom": "amphibious_jet.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.c_amphibiousJet_underwater.name",
+          "value": null
+        }
+      ],
+      "zhName": "两栖喷气机，潜航状态",
+      "spoken": "两栖喷气机，潜航状态",
+      "wav": "unit/c_amphibiousJet_underwater.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bomber",
+      "source": {
+        "file": "assets/units/bomber/bomber.ini",
+        "sha256": "2ed92d5e97cd12f5395618cc800e541a97396942ef45276475b6e398f15117e5",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.bomber.name",
+      "zhLookups": [
+        {
+          "property": "units.bomber.name",
+          "value": "轰炸机"
+        }
+      ],
+      "zhName": "轰炸机",
+      "spoken": "轰炸机",
+      "wav": "unit/bomber.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugGeneratorN",
+      "source": {
+        "file": "assets/units/bug_base/bug_generator/bug_generator.ini",
+        "sha256": "d1212c425fcd7a17f51622b8a2ba430f0ba328f8ce2c5b98fd31488f1edfc352",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugGeneratorN.name",
+          "value": null
+        }
+      ],
+      "zhName": "虫族发生器",
+      "spoken": "虫族发生器",
+      "wav": "unit/bugGeneratorN.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugGeneratorNT2",
+      "source": {
+        "file": "assets/units/bug_base/bug_generator/bug_generatorT2.ini",
+        "sha256": "8145f5767c26db1da428e7ad0e07f660ebc17e10b78cfd1da08a249ba9bf18ee",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugGeneratorNT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "二级虫族发生器",
+      "spoken": "二级虫族发生器",
+      "wav": "unit/bugGeneratorNT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugMeleeT31",
+      "source": {
+        "file": "assets/units/bug_melee/bug_melee_t31.ini",
+        "sha256": "5a190802ce04b79c156d847fb3d1e9a859ed6e614d412026379ce40c1a2312ba",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugMeleeT31.name",
+          "value": null
+        }
+      ],
+      "zhName": "阿尔法杀手虫",
+      "spoken": "阿尔法杀手虫",
+      "wav": "unit/bugMeleeT31.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugBee",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_bee/bug_bee.ini",
+        "sha256": "128e5addceeac33cbe9c0c6af0c3834ca09b23f0235b66d97f4477f8de58097f",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugBee.name",
+          "value": null
+        }
+      ],
+      "zhName": "蜂虫",
+      "spoken": "蜂虫",
+      "wav": "unit/bugBee.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugExtractor",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_extractor/bug_extractor.ini",
+        "sha256": "b4026d98fc100a813a7428773fe05159cf294bd4fe6bedcbf7c0976cbcd309a4",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugExtractor.name",
+          "value": null
+        }
+      ],
+      "zhName": "虫族资源抽取器",
+      "spoken": "虫族资源抽取器",
+      "wav": "unit/bugExtractor.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugExtractorT2",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_extractor/bug_extractorT2.ini",
+        "sha256": "74eb208ae5929c97ff519ec7270f55f5392004cc97610a20e5145769092d280a",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "bug_extractor.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugExtractorT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "二级虫族资源抽取器",
+      "spoken": "二级虫族资源抽取器",
+      "wav": "unit/bugExtractorT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugFly",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_fly/bug_fly.ini",
+        "sha256": "ff8ea29b529849ecc9c77af6279b4a00494038652350d22e22d3c426358a30df",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugFly.name",
+          "value": null
+        }
+      ],
+      "zhName": "飞虫",
+      "spoken": "飞虫",
+      "wav": "unit/bugFly.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugGenerator",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_generator/bug_generator.ini",
+        "sha256": "0fed4698ffe433d08c980a22186f5f5962ecb28b2532f7b80c645a1f7b882686",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugGenerator.name",
+          "value": null
+        }
+      ],
+      "zhName": "虫族发生器",
+      "spoken": "虫族发生器",
+      "wav": "unit/bugGenerator.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugGeneratorT2",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_generator/bug_generatorT2.ini",
+        "sha256": "26f14f8aecafcdd7f96e72922287e1b7dff537acc72caf004979a8fea44a6e19",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "bug_generator.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugGeneratorT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "二级虫族发生器",
+      "spoken": "二级虫族发生器",
+      "wav": "unit/bugGeneratorT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugMelee",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_melee/bug_melee.ini",
+        "sha256": "bd4d59a4b8f0e98bba13b9e569b861dac302a5ede045fa2b4ad6f52812c73050",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugMelee.name",
+          "value": null
+        }
+      ],
+      "zhName": "近战虫",
+      "spoken": "近战虫",
+      "wav": "unit/bugMelee.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugMeleeLarge",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_melee/bug_melee_large.ini",
+        "sha256": "8af1e0541e6efb7ebdf955f05e3047eeabbb19aeb53f45bde63913609554fd1d",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "bug_melee.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugMeleeLarge.name",
+          "value": null
+        }
+      ],
+      "zhName": "大型近战虫",
+      "spoken": "大型近战虫",
+      "wav": "unit/bugMeleeLarge.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugMeleeSmall",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_melee/bug_melee_small.ini",
+        "sha256": "211e068a860909a16ebfabc138ef43cbf1bda7b8affe78ae34254b48c8e4b750",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "bug_melee.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugMeleeSmall.name",
+          "value": null
+        }
+      ],
+      "zhName": "小型近战虫",
+      "spoken": "小型近战虫",
+      "wav": "unit/bugMeleeSmall.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugNest",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_nest/bug_nest.ini",
+        "sha256": "47d04b52d8b6307eca10e3fcda9607912c11b120fcc13df7a5523a54537bd329",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugNest.name",
+          "value": null
+        }
+      ],
+      "zhName": "虫巢",
+      "spoken": "虫巢",
+      "wav": "unit/bugNest.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugRanged",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_ranged/bug_ranged.ini",
+        "sha256": "b9cf1536f1c4b6be52388f71282bb016ab0106a8e0ba55a05d0f38437e8ac264",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugRanged.name",
+          "value": null
+        }
+      ],
+      "zhName": "远程虫",
+      "spoken": "远程虫",
+      "wav": "unit/bugRanged.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugSpore",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_spore/bug_spore.ini",
+        "sha256": "4d632daeff1d78b9a0972a778ceaacdd18d92ff4c9f8e3a5ac04ff80c9040b80",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugSpore.name",
+          "value": null
+        }
+      ],
+      "zhName": "孢子虫",
+      "spoken": "孢子虫",
+      "wav": "unit/bugSpore.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugTurret",
+      "source": {
+        "file": "assets/units/classic_bugs/bug_turret/bug_turret.ini",
+        "sha256": "6d90db74031665cff009a4a9298ef9efe18b3fba28b940c69dd3c90d888ea9d0",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugTurret.name",
+          "value": null
+        }
+      ],
+      "zhName": "虫族炮塔",
+      "spoken": "虫族炮塔",
+      "wav": "unit/bugTurret.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugPickup",
+      "source": {
+        "file": "assets/units/classic_bugs/bugs/bug_pickup.ini",
+        "sha256": "336797ca9ed29aa6fbdb31a389f791c4d029866091bedc12f3fc11394b82e6dd",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugPickup.name",
+          "value": null
+        }
+      ],
+      "zhName": "运输虫",
+      "spoken": "运输虫",
+      "wav": "unit/bugPickup.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugWasp",
+      "source": {
+        "file": "assets/units/classic_bugs/bugs/bug_wasp.ini",
+        "sha256": "6e6094e89a35b64c71fb9e2c0df66d45dffe1f1e3d2b1162e2691c7a7c6a4f04",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugWasp.name",
+          "value": null
+        }
+      ],
+      "zhName": "黄蜂虫",
+      "spoken": "黄蜂虫",
+      "wav": "unit/bugWasp.wav"
+    },
+    {
+      "type": "ini",
+      "key": "bugRangedT2",
+      "source": {
+        "file": "assets/units/classic_bugs/bugs_t2/bug_ranged_t2.ini",
+        "sha256": "5306e5ecb230120c9b3d1eb6e34636b83cbe4a82e5b9ae8f953cc48df69387ba",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.bugRangedT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "二级远程虫",
+      "spoken": "二级远程虫",
+      "wav": "unit/bugRangedT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "combatEngineer",
+      "source": {
+        "file": "assets/units/combat_engineer/combat_engineer.ini",
+        "sha256": "db1f23edd7fb4bab30449278f53d446f8598ed20035665ae9ede9ea557b855a5",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.combatEngineer.name",
+      "zhLookups": [
+        {
+          "property": "units.combatEngineer.name",
+          "value": "战斗工程师"
+        }
+      ],
+      "zhName": "战斗工程师",
+      "spoken": "战斗工程师",
+      "wav": "unit/combatEngineer.wav"
+    },
+    {
+      "type": "ini",
+      "key": "experiementalCarrier",
+      "source": {
+        "file": "assets/units/experimental_carrier/Experiemental_carrier.ini",
+        "sha256": "1b6d130123137e43119975501f0571e5a77bd9c9ba913684ed74eceb4219f946",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experiementalCarrier.name",
+      "zhLookups": [
+        {
+          "property": "units.experiementalCarrier.name",
+          "value": "航空母舰"
+        }
+      ],
+      "zhName": "航空母舰",
+      "spoken": "航空母舰",
+      "wav": "unit/experiementalCarrier.wav"
+    },
+    {
+      "type": "ini",
+      "key": "experimentalDropship",
+      "source": {
+        "file": "assets/units/experimental_dropship/experimental_dropship.ini",
+        "sha256": "835a7df68270c7487a8722ca958fc04be1428159b54ad70b0b1c5a32577ae571",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalDropship.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalDropship.name",
+          "value": "飞行堡垒"
+        }
+      ],
+      "zhName": "飞行堡垒",
+      "spoken": "飞行堡垒",
+      "wav": "unit/experimentalDropship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "experimentalGunship",
+      "source": {
+        "file": "assets/units/experimental_gunship/experimental_gunship.ini",
+        "sha256": "195d74e8ec04d9106d290f55d2e877f3c54592fea4b6e441870613c8a3031904",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalGunship.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalGunship.name",
+          "value": "实验悬浮型气垫船"
+        }
+      ],
+      "zhName": "实验悬浮型气垫船",
+      "spoken": "实验悬浮型气垫船",
+      "wav": "unit/experimentalGunship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "experimentalGunshipLanded",
+      "source": {
+        "file": "assets/units/experimental_gunship/experimental_gunship_landed.ini",
+        "sha256": "b2d64f787b621e1df84d16e138461acdea9b63c977b15026892d0314434af2d3",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "experimental_gunship.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalGunshipLanded.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalGunshipLanded.name",
+          "value": "实验悬浮型气垫船"
+        }
+      ],
+      "zhName": "实验悬浮型气垫船",
+      "spoken": "实验悬浮型气垫船",
+      "wav": "unit/experimentalGunshipLanded.wav"
+    },
+    {
+      "type": "ini",
+      "key": "experimentalSpider",
+      "source": {
+        "file": "assets/units/experimental_spider/experimental_spider.ini",
+        "sha256": "ee21d4325c7c4b2f417cf1bfdc439ce039d57b760de1271eb3429f6ab64a337e",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalSpider.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalSpider.name",
+          "value": "实验型战斗蜘蛛"
+        }
+      ],
+      "zhName": "实验型战斗蜘蛛",
+      "spoken": "实验型战斗蜘蛛",
+      "wav": "unit/experimentalSpider.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_experimentalTank",
+      "source": {
+        "file": "assets/units/experimental_tank/experimental_tank.ini",
+        "sha256": "4a2d181ace2e0047985f91f66deb340fb96dc5d678c7765b555be238c8ddbd99",
+        "displayLocaleKey": "experimentalTank",
+        "altNames": null,
+        "overrideAndReplace": "experimentalTank",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.experimentalTank.name",
+      "zhLookups": [
+        {
+          "property": "units.experimentalTank.name",
+          "value": "实验坦克"
+        },
+        {
+          "property": "units.c_experimentalTank.name",
+          "value": null
+        }
+      ],
+      "zhName": "实验坦克",
+      "spoken": "实验坦克",
+      "wav": "unit/c_experimentalTank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "extractorT1",
+      "source": {
+        "file": "assets/units/extractor/extractor.ini",
+        "sha256": "37537a6b570c230821c9e2019455b1ff3f6b527a85339e1a50561ab99f63a93b",
+        "displayLocaleKey": "extractor",
+        "altNames": null,
+        "overrideAndReplace": "extractor",
+        "copyFrom": "extractor_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        },
+        {
+          "property": "units.extractorT1.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractorT1.wav"
+    },
+    {
+      "type": "ini",
+      "key": "extractorT2",
+      "source": {
+        "file": "assets/units/extractor/extractorT2.ini",
+        "sha256": "96c9b816478e17689a743c29065a3010a9d1c6d7c359cf32548918dfa058d74b",
+        "displayLocaleKey": "extractor",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "extractor_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        },
+        {
+          "property": "units.extractorT2.name",
+          "value": "资源抽取器 T2"
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractorT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "extractorT3",
+      "source": {
+        "file": "assets/units/extractor/extractorT3.ini",
+        "sha256": "158b05cfd01455122967c2ca85d7307252368cfd39e3febbd785648c474b9c93",
+        "displayLocaleKey": "extractor",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "extractor_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        },
+        {
+          "property": "units.extractorT3.name",
+          "value": "资源抽取器 T3"
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractorT3.wav"
+    },
+    {
+      "type": "ini",
+      "key": "extractorT3_overclocked",
+      "source": {
+        "file": "assets/units/extractor/extractorT3_overclocked.ini",
+        "sha256": "4f45cf55af6d59c22a7b6b0b4011a788b482293a46031eb21831e18fbe9c0ebd",
+        "displayLocaleKey": "extractor",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "extractor_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        },
+        {
+          "property": "units.extractorT3_overclocked.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractorT3_overclocked.wav"
+    },
+    {
+      "type": "ini",
+      "key": "extractorT3_reinforced",
+      "source": {
+        "file": "assets/units/extractor/extractorT3_reinforced.ini",
+        "sha256": "da1608b5090f52ec35cb25bae8c869aa6921707b8caaf4712d3c6e9691fe1313",
+        "displayLocaleKey": "extractor",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "extractor_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.extractor.name",
+      "zhLookups": [
+        {
+          "property": "units.extractor.name",
+          "value": "资源抽取器"
+        },
+        {
+          "property": "units.extractorT3_reinforced.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源抽取器",
+      "spoken": "资源抽取器",
+      "wav": "unit/extractorT3_reinforced.wav"
+    },
+    {
+      "type": "ini",
+      "key": "fabricatorT1",
+      "source": {
+        "file": "assets/units/fabricator/fabricatorT1.ini",
+        "sha256": "95f3645ba5798a28e19e90197c2b8a32bc56dd61aabc2e7de386ca8c1cb55bba",
+        "displayLocaleKey": "fabricator",
+        "altNames": null,
+        "overrideAndReplace": "fabricator",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.fabricator.name",
+      "zhLookups": [
+        {
+          "property": "units.fabricator.name",
+          "value": "资源制造仪"
+        },
+        {
+          "property": "units.fabricatorT1.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源制造仪",
+      "spoken": "资源制造仪",
+      "wav": "unit/fabricatorT1.wav"
+    },
+    {
+      "type": "ini",
+      "key": "fabricatorT2",
+      "source": {
+        "file": "assets/units/fabricator/fabricatorT2.ini",
+        "sha256": "f97e2c1b50e6ed85a59272f2eb00262cf24c46b2bd6687e5ea99d5a32522a0cc",
+        "displayLocaleKey": "fabricator",
+        "altNames": null,
+        "overrideAndReplace": "NONE",
+        "copyFrom": "fabricatorT1.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.fabricator.name",
+      "zhLookups": [
+        {
+          "property": "units.fabricator.name",
+          "value": "资源制造仪"
+        },
+        {
+          "property": "units.fabricatorT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源制造仪",
+      "spoken": "资源制造仪",
+      "wav": "unit/fabricatorT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "fabricatorT3",
+      "source": {
+        "file": "assets/units/fabricator/fabricatorT3.ini",
+        "sha256": "a521a12f40940af20603ad410d3b9c2d3f422bc63d1372150ae491c71ec9a983",
+        "displayLocaleKey": "fabricator",
+        "altNames": null,
+        "overrideAndReplace": "NONE",
+        "copyFrom": "fabricatorT1.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.fabricator.name",
+      "zhLookups": [
+        {
+          "property": "units.fabricator.name",
+          "value": "资源制造仪"
+        },
+        {
+          "property": "units.fabricatorT3.name",
+          "value": null
+        }
+      ],
+      "zhName": "资源制造仪",
+      "spoken": "资源制造仪",
+      "wav": "unit/fabricatorT3.wav"
+    },
+    {
+      "type": "ini",
+      "key": "fireBee",
+      "source": {
+        "file": "assets/units/fire_bee/fire_bee.ini",
+        "sha256": "01ac367d9c4c1c346c416124a9aca0b6e8ad8060f451a868446fd001da39d073",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.fireBee.name",
+      "zhLookups": [
+        {
+          "property": "units.fireBee.name",
+          "value": "火蜂战机"
+        }
+      ],
+      "zhName": "火蜂战机",
+      "spoken": "火蜂战机",
+      "wav": "unit/fireBee.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavyAAShip",
+      "source": {
+        "file": "assets/units/heavy_aa_ship/heavy_aa_ship.ini",
+        "sha256": "0b240ba59748bdbe53baabe046b6f6028b98b9b24c225fe713c437d8e95332ff",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyAAShip.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyAAShip.name",
+          "value": "重型防空舰"
+        }
+      ],
+      "zhName": "重型防空舰",
+      "spoken": "重型防空舰",
+      "wav": "unit/heavyAAShip.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavyBattleship",
+      "source": {
+        "file": "assets/units/heavy_battleship/heavy_battleship.ini",
+        "sha256": "13fc7cf250389b6d0381d8d581ab4c13cbd3d7e12204158c06b62187680df308",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyBattleship.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyBattleship.name",
+          "value": "重型战舰"
+        }
+      ],
+      "zhName": "重型战舰",
+      "spoken": "重型战舰",
+      "wav": "unit/heavyBattleship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavyInterceptor",
+      "source": {
+        "file": "assets/units/heavy_interceptor/heavyInterceptor.ini",
+        "sha256": "3b0ff5b9c50b90dd8cbaef2b9297e29d51d8f81c72214066052989ca5cd45ff0",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyInterceptor.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyInterceptor.name",
+          "value": "重型拦截机"
+        }
+      ],
+      "zhName": "重型拦截机",
+      "spoken": "重型拦截机",
+      "wav": "unit/heavyInterceptor.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavyMissileShip",
+      "source": {
+        "file": "assets/units/heavy_missile_ship/heavy_missile_ship.ini",
+        "sha256": "fac1fe8379e2a8bf33b441211743fbab32e4e517e57384319e58ae42ef5c83d0",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyMissileShip.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyMissileShip.name",
+          "value": "重型导弹舰"
+        }
+      ],
+      "zhName": "重型导弹舰",
+      "spoken": "重型导弹舰",
+      "wav": "unit/heavyMissileShip.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavySub",
+      "source": {
+        "file": "assets/units/heavy_sub/heavy_sub.ini",
+        "sha256": "cf2fe66a997a97cdc88bdd5843f77c72f7a4e696350f496fac49e1f67d0c4c4c",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavySub.name",
+      "zhLookups": [
+        {
+          "property": "units.heavySub.name",
+          "value": "重型潜艇"
+        }
+      ],
+      "zhName": "重型潜艇",
+      "spoken": "重型潜艇",
+      "wav": "unit/heavySub.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_helicopter",
+      "source": {
+        "file": "assets/units/helicopter/helicopter.ini",
+        "sha256": "465103bc940171e929c57d3a8f17f8be49f8ff079852f821eac09c611c9ad116",
+        "displayLocaleKey": "helicopter",
+        "altNames": null,
+        "overrideAndReplace": "helicopter",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.helicopter.name",
+      "zhLookups": [
+        {
+          "property": "units.helicopter.name",
+          "value": "直升机"
+        },
+        {
+          "property": "units.c_helicopter.name",
+          "value": null
+        }
+      ],
+      "zhName": "直升机",
+      "spoken": "直升机",
+      "wav": "unit/c_helicopter.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_interceptor",
+      "source": {
+        "file": "assets/units/interceptor/interceptor.ini",
+        "sha256": "cf8e6c9d59e9d814cc5f9ef6496ebb01369c6475e5a465d9c4ca10aebcf7f172",
+        "displayLocaleKey": "airShip",
+        "altNames": null,
+        "overrideAndReplace": "airShip",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.airShip.name",
+      "zhLookups": [
+        {
+          "property": "units.airShip.name",
+          "value": "拦截机"
+        },
+        {
+          "property": "units.c_interceptor.name",
+          "value": null
+        }
+      ],
+      "zhName": "拦截机",
+      "spoken": "拦截机",
+      "wav": "unit/c_interceptor.wav"
+    },
+    {
+      "type": "ini",
+      "key": "laboratory",
+      "source": {
+        "file": "assets/units/laboratory/laboratory.ini",
+        "sha256": "4c7e3f431325aa8a9c17b4372295777e9a35e9d475e54eca49edc28c44926be4",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.laboratory.name",
+          "value": null
+        }
+      ],
+      "zhName": "实验室",
+      "spoken": "实验室",
+      "wav": "unit/laboratory.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_laserTank",
+      "source": {
+        "file": "assets/units/laser_tank/laser_tank.ini",
+        "sha256": "ca115bfa92ee06808ef3edb53436ba35cf52b5a1047f5a84a6cbfa6e13435f57",
+        "displayLocaleKey": "laserTank",
+        "altNames": null,
+        "overrideAndReplace": "laserTank",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.laserTank.name",
+      "zhLookups": [
+        {
+          "property": "units.laserTank.name",
+          "value": "激光坦克"
+        },
+        {
+          "property": "units.c_laserTank.name",
+          "value": null
+        }
+      ],
+      "zhName": "激光坦克",
+      "spoken": "激光坦克",
+      "wav": "unit/c_laserTank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "lightGunship",
+      "source": {
+        "file": "assets/units/light_gunship/light_gunship.ini",
+        "sha256": "179763728db58e3dbe05a991cec44ce964c96beb5dfa19b5c65bcad2c754c66e",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.lightGunship.name",
+      "zhLookups": [
+        {
+          "property": "units.lightGunship.name",
+          "value": "轻型武装直升机"
+        }
+      ],
+      "zhName": "轻型武装直升机",
+      "spoken": "轻型武装直升机",
+      "wav": "unit/lightGunship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "lightSub",
+      "source": {
+        "file": "assets/units/light_sub/light_sub.ini",
+        "sha256": "0507c9aa9b14a3bd711f12383b1f26658ec38c76c348b1b772539318398f06c5",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.lightSub.name",
+      "zhLookups": [
+        {
+          "property": "units.lightSub.name",
+          "value": "水下探测器"
+        }
+      ],
+      "zhName": "水下探测器",
+      "spoken": "水下探测器",
+      "wav": "unit/lightSub.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_mammothTank",
+      "source": {
+        "file": "assets/units/mammoth_tank/mammoth_tank.ini",
+        "sha256": "624f6e07c7212369b3f5257864df4a625b8cb9286cd38ec3348fdc0bd08e7976",
+        "displayLocaleKey": "mammothTank",
+        "altNames": null,
+        "overrideAndReplace": "mammothTank",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mammothTank.name",
+      "zhLookups": [
+        {
+          "property": "units.mammothTank.name",
+          "value": "猛犸坦克"
+        },
+        {
+          "property": "units.c_mammothTank.name",
+          "value": null
+        }
+      ],
+      "zhName": "猛犸坦克",
+      "spoken": "猛犸坦克",
+      "wav": "unit/c_mammothTank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechEngineer",
+      "source": {
+        "file": "assets/units/mech_engineer/mech_engineer.ini",
+        "sha256": "0ecc1b645a20a55f656fc24b603b3ff4046ccd77c23df8854d3f86dec035bdd5",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechEngineer.name",
+      "zhLookups": [
+        {
+          "property": "units.mechEngineer.name",
+          "value": "机械师"
+        }
+      ],
+      "zhName": "机械师",
+      "spoken": "机械师",
+      "wav": "unit/mechEngineer.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechFactory",
+      "source": {
+        "file": "assets/units/mech_factory/mechFactory.ini",
+        "sha256": "1d57421d00927bd7a2679aa4846b6f5f9ce453c3c3497cc87dfd975952bf18d6",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechFactory.name",
+      "zhLookups": [
+        {
+          "property": "units.mechFactory.name",
+          "value": "机械工厂"
+        }
+      ],
+      "zhName": "机械工厂",
+      "spoken": "机械工厂",
+      "wav": "unit/mechFactory.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechFactoryT2",
+      "source": {
+        "file": "assets/units/mech_factory/mechFactoryT2.ini",
+        "sha256": "c7c0abf81620ba3bdffe68cfe0aff857c1b57ee2eca26d258a68e524d38a4fbd",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mechFactory.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechFactoryT2.name",
+      "zhLookups": [
+        {
+          "property": "units.mechFactoryT2.name",
+          "value": "T2 - 机械工厂"
+        }
+      ],
+      "zhName": "T2 - 机械工厂",
+      "spoken": "二级机械工厂",
+      "wav": "unit/mechFactoryT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechArtillery",
+      "source": {
+        "file": "assets/units/mechs_large/mech_artillery.ini",
+        "sha256": "9896dafb74dec008650128627299155d8f44b625777ef2dfecf2967e6dc3a939",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_med_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechArtillery.name",
+      "zhLookups": [
+        {
+          "property": "units.mechArtillery.name",
+          "value": "火炮机甲"
+        }
+      ],
+      "zhName": "火炮机甲",
+      "spoken": "火炮机甲",
+      "wav": "unit/mechArtillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechBunker",
+      "source": {
+        "file": "assets/units/mechs_large/mech_bunker.ini",
+        "sha256": "7940da5c346186c4fc597b4245ec30c733c32ffdbf5f4ece424d556fa0c06d75",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_large_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechBunker.name",
+      "zhLookups": [
+        {
+          "property": "units.mechBunker.name",
+          "value": "移动炮塔"
+        }
+      ],
+      "zhName": "移动炮塔",
+      "spoken": "移动炮塔",
+      "wav": "unit/mechBunker.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechBunkerDeployed",
+      "source": {
+        "file": "assets/units/mechs_large/mech_bunker_deployed.ini",
+        "sha256": "d9b70c61e05b8761ab784b2b7f30c479c3f8d597c9a0b9427856ab43ddee407b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_bunker.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechBunkerDeployed.name",
+      "zhLookups": [
+        {
+          "property": "units.mechBunkerDeployed.name",
+          "value": "移动炮塔"
+        }
+      ],
+      "zhName": "移动炮塔",
+      "spoken": "移动炮塔",
+      "wav": "unit/mechBunkerDeployed.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechFlame",
+      "source": {
+        "file": "assets/units/mechs_large/mech_flame.ini",
+        "sha256": "cc714b030d7b412bc6443abcf25c5cd1f16369895813cf4d796e76b4734b0076",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_large_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechFlame.name",
+      "zhLookups": [
+        {
+          "property": "units.mechFlame.name",
+          "value": "喷火机甲"
+        }
+      ],
+      "zhName": "喷火机甲",
+      "spoken": "喷火机甲",
+      "wav": "unit/mechFlame.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechFlyingLanded",
+      "source": {
+        "file": "assets/units/mechs_large/mech_flying_landed.ini",
+        "sha256": "7d54cf8054aa3ceb06312e59b961782e7638e604713fde1a5efa73685f55032b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_med_common.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.mechFlyingLanded.name",
+          "value": null
+        }
+      ],
+      "zhName": "飞行机甲，着陆状态",
+      "spoken": "飞行机甲，着陆状态",
+      "wav": "unit/mechFlyingLanded.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechFlyingTakeoff",
+      "source": {
+        "file": "assets/units/mechs_large/mech_flying_takeoff.ini",
+        "sha256": "3137a7d0e5c6515e9833e89a2a0a3f0291c54f4a725e507f5c49a7ec7d107543",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_flying_landed.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.mechFlyingTakeoff.name",
+          "value": null
+        }
+      ],
+      "zhName": "飞行机甲，起飞状态",
+      "spoken": "飞行机甲，起飞状态",
+      "wav": "unit/mechFlyingTakeoff.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechHeavyMissile",
+      "source": {
+        "file": "assets/units/mechs_large/mech_heavyMissile.ini",
+        "sha256": "355a435247d328610ea34470da834c10368cf3aa0035166b00c2022c15077454",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechHeavyMissile.name",
+      "zhLookups": [
+        {
+          "property": "units.mechHeavyMissile.name",
+          "value": "重型防空机械装甲"
+        }
+      ],
+      "zhName": "重型防空机械装甲",
+      "spoken": "重型防空机械装甲",
+      "wav": "unit/mechHeavyMissile.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechLaser",
+      "source": {
+        "file": "assets/units/mechs_large/mech_laser.ini",
+        "sha256": "09f33178c62f184468a2d8fc3ba083092f54233b0a91b3a5a95a1eca64111264",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_large_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechLaser.name",
+      "zhLookups": [
+        {
+          "property": "units.mechLaser.name",
+          "value": "等离子机甲"
+        }
+      ],
+      "zhName": "等离子机甲",
+      "spoken": "等离子机甲",
+      "wav": "unit/mechLaser.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechLightning",
+      "source": {
+        "file": "assets/units/mechs_large/mech_lightning.ini",
+        "sha256": "3264aa85fcc2ff9e919edc2aa1263cf2e7e36c5ebc26c1c39d5b091d470fd94a",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_large_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechLightning.name",
+      "zhLookups": [
+        {
+          "property": "units.mechLightning.name",
+          "value": "特斯拉机甲"
+        }
+      ],
+      "zhName": "特斯拉机甲",
+      "spoken": "特斯拉机甲",
+      "wav": "unit/mechLightning.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechMinigun",
+      "source": {
+        "file": "assets/units/mechs_large/mech_minigun.ini",
+        "sha256": "e2ff502febc4fe2bac82bcaf9af70c5969bf9e45d97517c8d6a2c27e72821f9f",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mech_med_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechMinigun.name",
+      "zhLookups": [
+        {
+          "property": "units.mechMinigun.name",
+          "value": "机枪机甲"
+        }
+      ],
+      "zhName": "机枪机甲",
+      "spoken": "机枪机甲",
+      "wav": "unit/mechMinigun.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechGun",
+      "source": {
+        "file": "assets/units/mechs_small/mech_gun.ini",
+        "sha256": "dc541a29d32b64f97855ba98a889f01bcdd1635e8b7e3f1315e9d2c797698fe3",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mechs_small_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechGun.name",
+      "zhLookups": [
+        {
+          "property": "units.mechGun.name",
+          "value": "基础机甲"
+        }
+      ],
+      "zhName": "基础机甲",
+      "spoken": "基础机甲",
+      "wav": "unit/mechGun.wav"
+    },
+    {
+      "type": "ini",
+      "key": "mechMissile",
+      "source": {
+        "file": "assets/units/mechs_small/mech_missile.ini",
+        "sha256": "26df92165d1b4468e496341a1f501e5920904aa819077db2930a11b5962eeb02",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "mechs_small_common.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.mechMissile.name",
+      "zhLookups": [
+        {
+          "property": "units.mechMissile.name",
+          "value": "防空机甲"
+        }
+      ],
+      "zhName": "防空机甲",
+      "spoken": "防空机甲",
+      "wav": "unit/mechMissile.wav"
+    },
+    {
+      "type": "ini",
+      "key": "flare_10s",
+      "source": {
+        "file": "assets/units/miscellaneous/flare_10s.ini",
+        "sha256": "b950058b60a228c1dcf177a8b1637364c3467d584fcd6fb4ee05c8d6bed2cb44",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.flare_10s.name",
+          "value": null
+        }
+      ],
+      "zhName": "照明弹",
+      "spoken": "照明弹",
+      "wav": "unit/flare_10s.wav"
+    },
+    {
+      "type": "ini",
+      "key": "missileAirship",
+      "source": {
+        "file": "assets/units/missile_airship/missile_airship.ini",
+        "sha256": "72c94645719cf60427905160f6cd7b7b01c7b23787c1bd20aaa09e2abc1a8f33",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.missileAirship.name",
+      "zhLookups": [
+        {
+          "property": "units.missileAirship.name",
+          "value": "导弹飞艇"
+        }
+      ],
+      "zhName": "导弹飞艇",
+      "spoken": "导弹飞艇",
+      "wav": "unit/missileAirship.wav"
+    },
+    {
+      "type": "ini",
+      "key": "missileTank",
+      "source": {
+        "file": "assets/units/missile_tank/missile_tank.ini",
+        "sha256": "ea808d5aff6ff4734fbee295c67474f2cddaa0b9f881e1e0c9cd191f06713b0b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.missileTank.name",
+      "zhLookups": [
+        {
+          "property": "units.missileTank.name",
+          "value": "防空导弹坦克"
+        }
+      ],
+      "zhName": "防空导弹坦克",
+      "spoken": "防空导弹坦克",
+      "wav": "unit/missileTank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "missing",
+      "source": {
+        "file": "assets/units/missing_unit/missing.ini",
+        "sha256": "68c02467ccb196cbef803087ce26ce74355c13e00f9852c8ff1aa28cb76c027d",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.missing.name",
+          "value": null
+        }
+      ],
+      "zhName": "缺失单位占位",
+      "spoken": "缺失单位占位",
+      "wav": "unit/missing.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_antiair",
+      "source": {
+        "file": "assets/units/modular_spider/antiair.ini",
+        "sha256": "cd9c7f674c6e75fcbb1c61cb2eee11f2c40f534da353d06cdf010bf96faa6b39",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_antiair.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_antiair.name",
+          "value": "萨姆防空炮T1"
+        }
+      ],
+      "zhName": "萨姆防空炮T1",
+      "spoken": "一级萨姆防空炮",
+      "wav": "unit/modularSpider_antiair.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_antiairFlak",
+      "source": {
+        "file": "assets/units/modular_spider/antiairFlak.ini",
+        "sha256": "a56d927e7b8a2dd76ad45ce7a3cc6709f1c67b184315ee3741ddd51340f38454",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_antiairFlak.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_antiairFlak.name",
+          "value": "高射炮T2"
+        }
+      ],
+      "zhName": "高射炮T2",
+      "spoken": "二级高射炮",
+      "wav": "unit/modularSpider_antiairFlak.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_antiairT2",
+      "source": {
+        "file": "assets/units/modular_spider/antiairT2.ini",
+        "sha256": "176982a1cc7a351c3ccf1c19e822ff49721d0ca366993f224324aaf50eb9f180",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_antiairT2.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_antiairT2.name",
+          "value": "萨姆防空炮T2"
+        }
+      ],
+      "zhName": "萨姆防空炮T2",
+      "spoken": "二级萨姆防空炮",
+      "wav": "unit/modularSpider_antiairT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_antinuke",
+      "source": {
+        "file": "assets/units/modular_spider/antinuke.ini",
+        "sha256": "f8b2617fef6cb0c4af77a2ee15b2c7d136a486407bfc887292c4ff5416be183d",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_antinuke.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_antinuke.name",
+          "value": "反核装置"
+        }
+      ],
+      "zhName": "反核装置",
+      "spoken": "反核装置",
+      "wav": "unit/modularSpider_antinuke.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_artillery",
+      "source": {
+        "file": "assets/units/modular_spider/artillery.ini",
+        "sha256": "855f499c870db876e1ea5501fda3d735b2a9c137d6d3a41b17a6cb41eb40590d",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_artillery.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_artillery.name",
+          "value": "火炮装置T1"
+        }
+      ],
+      "zhName": "火炮装置T1",
+      "spoken": "一级火炮装置",
+      "wav": "unit/modularSpider_artillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_blink",
+      "source": {
+        "file": "assets/units/modular_spider/blink.ini",
+        "sha256": "6a3a8e70d49043fc416fe6f1fb5339963fcdee9ef6bef4d0df519268c3441495",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_blink.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_blink.name",
+          "value": "瞬移模块"
+        }
+      ],
+      "zhName": "瞬移模块",
+      "spoken": "瞬移模块",
+      "wav": "unit/modularSpider_blink.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_emptySlot",
+      "source": {
+        "file": "assets/units/modular_spider/emptySlot.ini",
+        "sha256": "f1c1f7c107548391ac3eb5291b0eece921e70e4f98f08bb5118422344809580a",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "baseSlot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_emptySlot.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_emptySlot.name",
+          "value": "闲置中..."
+        }
+      ],
+      "zhName": "闲置中...",
+      "spoken": "闲置中",
+      "wav": "unit/modularSpider_emptySlot.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_fabricator",
+      "source": {
+        "file": "assets/units/modular_spider/fabricator.ini",
+        "sha256": "b73b3eaf2d88f5e25f94fc7fbcd3fb03f84671ac3664bd7c63db61162c4a4b4f",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_fabricator.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_fabricator.name",
+          "value": "资源制造装置T1"
+        }
+      ],
+      "zhName": "资源制造装置T1",
+      "spoken": "一级资源制造装置",
+      "wav": "unit/modularSpider_fabricator.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_fabricatorT2",
+      "source": {
+        "file": "assets/units/modular_spider/fabricatorT2.ini",
+        "sha256": "f837c625e34a71714100b06275a472e116a3bb4daf07ffc075038174a6de76c0",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "fabricator.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_fabricatorT2.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_fabricatorT2.name",
+          "value": "资源制造装置T2"
+        }
+      ],
+      "zhName": "资源制造装置T2",
+      "spoken": "二级资源制造装置",
+      "wav": "unit/modularSpider_fabricatorT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_gunturret",
+      "source": {
+        "file": "assets/units/modular_spider/gunturret.ini",
+        "sha256": "138891512523fffd812450f632b9ca0966040283142c3fcecbf5f8875ba0420b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_gunturret.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_gunturret.name",
+          "value": "机枪T1"
+        }
+      ],
+      "zhName": "机枪T1",
+      "spoken": "一级机枪",
+      "wav": "unit/modularSpider_gunturret.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_gunturretT2",
+      "source": {
+        "file": "assets/units/modular_spider/gunturretT2.ini",
+        "sha256": "d5918510eaabf814c51bc0817264b6869db5bad42d320d65116c1c192caff75b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_gunturretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_gunturretT2.name",
+          "value": "机枪T2"
+        }
+      ],
+      "zhName": "机枪T2",
+      "spoken": "二级机枪",
+      "wav": "unit/modularSpider_gunturretT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_laserdefense",
+      "source": {
+        "file": "assets/units/modular_spider/laser_defense.ini",
+        "sha256": "ce219e05a2dd2119cffbf739e797008ef5f94e2479ce408499d52f491af4910d",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_laserdefense.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_laserdefense.name",
+          "value": "激光防御装置"
+        }
+      ],
+      "zhName": "激光防御装置",
+      "spoken": "激光防御装置",
+      "wav": "unit/modularSpider_laserdefense.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_lightning",
+      "source": {
+        "file": "assets/units/modular_spider/lightning.ini",
+        "sha256": "86f37ff905293d82bc0b9db0fd2952dc58880cc433750d533d37aae040dd5924",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_lightning.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_lightning.name",
+          "value": "闪电炮塔T1"
+        }
+      ],
+      "zhName": "闪电炮塔T1",
+      "spoken": "一级闪电炮塔",
+      "wav": "unit/modularSpider_lightning.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider",
+      "source": {
+        "file": "assets/units/modular_spider/modular_spider.ini",
+        "sha256": "549698e928517c19e34a998918dd9d73dcc5de51cbf64651285f06c508c3e745",
+        "displayLocaleKey": "modularSpider",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider.name",
+          "value": "模块化蜘蛛"
+        }
+      ],
+      "zhName": "模块化蜘蛛",
+      "spoken": "模块化蜘蛛",
+      "wav": "unit/modularSpider.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_nonEmpty",
+      "source": {
+        "file": "assets/units/modular_spider/modular_spider_nonEmpty.ini",
+        "sha256": "d6a11e491894e37a38669330c7aae2a6448ec3e007d42e6dea4d0bef10ebe0c9",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "modular_spider.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_nonEmpty.name",
+          "value": null
+        }
+      ],
+      "zhName": "模块化蜘蛛，已装配",
+      "spoken": "模块化蜘蛛，已装配",
+      "wav": "unit/modularSpider_nonEmpty.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_shieldGen",
+      "source": {
+        "file": "assets/units/modular_spider/shieldGen.ini",
+        "sha256": "214d7e05584e3528b9cf4070e755e751476a5d228b4602f3f4b29523ebe8d18c",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_shieldGen.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_shieldGen.name",
+          "value": "护盾核心"
+        }
+      ],
+      "zhName": "护盾核心",
+      "spoken": "护盾核心",
+      "wav": "unit/modularSpider_shieldGen.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_smallgunturret",
+      "source": {
+        "file": "assets/units/modular_spider/smallgun.ini",
+        "sha256": "946129eaa75260cc7a8ba0d4302ba6df2ab6a2dc29384e2b29dcb461dd911e12",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_smallgunturret.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_smallgunturret.name",
+          "value": "等离子装置T1"
+        }
+      ],
+      "zhName": "等离子装置T1",
+      "spoken": "一级等离子装置",
+      "wav": "unit/modularSpider_smallgunturret.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_smallgunturretT2",
+      "source": {
+        "file": "assets/units/modular_spider/smallgunT2.ini",
+        "sha256": "16d61f6f496e6cb3b289541c18061cd1a338bf692b4dbcf89941d58582ab7802",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_weapon_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_smallgunturretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_smallgunturretT2.name",
+          "value": "等离子装置T2"
+        }
+      ],
+      "zhName": "等离子装置T2",
+      "spoken": "二级等离子装置",
+      "wav": "unit/modularSpider_smallgunturretT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_speed",
+      "source": {
+        "file": "assets/units/modular_spider/speed.ini",
+        "sha256": "5f736276d64bb41860527ac56b93287c50d78db47c6555e951d76cd80bcb02e5",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "common_slot.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_speed.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_speed.name",
+          "value": "速度模块"
+        }
+      ],
+      "zhName": "速度模块",
+      "spoken": "速度模块",
+      "wav": "unit/modularSpider_speed.wav"
+    },
+    {
+      "type": "ini",
+      "key": "modularSpider_speedIncomplete",
+      "source": {
+        "file": "assets/units/modular_spider/speed_incomplete.ini",
+        "sha256": "a5eede22b01e2ec0a14690a6d942e7198928e0375cfe090991f8317573c4afad",
+        "displayLocaleKey": "modularSpider_speed",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "speed.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.modularSpider_speed.name",
+      "zhLookups": [
+        {
+          "property": "units.modularSpider_speed.name",
+          "value": "速度模块"
+        },
+        {
+          "property": "units.modularSpider_speedIncomplete.name",
+          "value": null
+        }
+      ],
+      "zhName": "速度模块",
+      "spoken": "速度模块",
+      "wav": "unit/modularSpider_speedIncomplete.wav"
+    },
+    {
+      "type": "ini",
+      "key": "nautilusSubmarine",
+      "source": {
+        "file": "assets/units/nautilus/nautilus.ini",
+        "sha256": "7fe2629e60379f10c73b71922566694b3fcfb440ce983ceed61820a96653ab91",
+        "displayLocaleKey": "nautilusSubmarine",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.nautilusSubmarine.name",
+      "zhLookups": [
+        {
+          "property": "units.nautilusSubmarine.name",
+          "value": "鹦鹉螺号"
+        }
+      ],
+      "zhName": "鹦鹉螺号",
+      "spoken": "鹦鹉螺号",
+      "wav": "unit/nautilusSubmarine.wav"
+    },
+    {
+      "type": "ini",
+      "key": "nautilusSubmarineLand",
+      "source": {
+        "file": "assets/units/nautilus/nautilusLand.ini",
+        "sha256": "bf1ade2d9d4af763b8f51001e4ed9d69d9367db8826804308ebd5890ad0c1f0a",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "nautilus.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.nautilusSubmarineLand.name",
+          "value": null
+        }
+      ],
+      "zhName": "鹦鹉螺号，陆行状态",
+      "spoken": "鹦鹉螺号，陆行状态",
+      "wav": "unit/nautilusSubmarineLand.wav"
+    },
+    {
+      "type": "ini",
+      "key": "nautilusSubmarineSurface",
+      "source": {
+        "file": "assets/units/nautilus/nautilusSurface.ini",
+        "sha256": "aa360eef982789ad6f0dfaff217e0caded7df02e49f66e794980f7aaf6d06897",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "nautilus.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.nautilusSubmarineSurface.name",
+          "value": null
+        }
+      ],
+      "zhName": "鹦鹉螺号，浮航状态",
+      "spoken": "鹦鹉螺号，浮航状态",
+      "wav": "unit/nautilusSubmarineSurface.wav"
+    },
+    {
+      "type": "ini",
+      "key": "robotCrab",
+      "source": {
+        "file": "assets/units/nautilus/robotCrab/robotCrab.ini",
+        "sha256": "1680a6546b409cadec2a651ff3fc228962d07cdb258548f99c2037b008fdddf1",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.robotCrab.name",
+          "value": null
+        }
+      ],
+      "zhName": "侦察机器蟹",
+      "spoken": "侦察机器蟹",
+      "wav": "unit/robotCrab.wav"
+    },
+    {
+      "type": "ini",
+      "key": "robotCrabWater",
+      "source": {
+        "file": "assets/units/nautilus/robotCrab/robotCrabWater.ini",
+        "sha256": "bf8e61982ab475bff2474b1b80d9f336c37e6420cca94ec3f6b3070455471b0f",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "robotCrab.ini"
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.robotCrabWater.name",
+          "value": null
+        }
+      ],
+      "zhName": "侦察机器蟹，水上状态",
+      "spoken": "侦察机器蟹，水上状态",
+      "wav": "unit/robotCrabWater.wav"
+    },
+    {
+      "type": "ini",
+      "key": "antiNukeLauncherC",
+      "source": {
+        "file": "assets/units/nukes/antinuke_launcher.ini",
+        "sha256": "7e51fc4777b19160a6194e4d88a8f999f1f3323a807d9b59024969db9974a56d",
+        "displayLocaleKey": "AntiNukeLaucher",
+        "altNames": null,
+        "overrideAndReplace": "AntiNukeLaucher",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.AntiNukeLaucher.name",
+      "zhLookups": [
+        {
+          "property": "units.AntiNukeLaucher.name",
+          "value": "反核防御"
+        },
+        {
+          "property": "units.antiNukeLauncherC.name",
+          "value": null
+        }
+      ],
+      "zhName": "反核防御",
+      "spoken": "反核防御",
+      "wav": "unit/antiNukeLauncherC.wav"
+    },
+    {
+      "type": "ini",
+      "key": "nukeLauncherC",
+      "source": {
+        "file": "assets/units/nukes/nuke_launcher.ini",
+        "sha256": "aa801b14612b33f8d764124d73252b3650bc1b0c2c5b683d302dbee45d5ed6da",
+        "displayLocaleKey": "NukeLaucher",
+        "altNames": null,
+        "overrideAndReplace": "NukeLaucher",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.NukeLaucher.name",
+      "zhLookups": [
+        {
+          "property": "units.NukeLaucher.name",
+          "value": "核弹发射井"
+        },
+        {
+          "property": "units.nukeLauncherC.name",
+          "value": null
+        }
+      ],
+      "zhName": "核弹发射井",
+      "spoken": "核弹发射井",
+      "wav": "unit/nukeLauncherC.wav"
+    },
+    {
+      "type": "ini",
+      "key": "outpostT1",
+      "source": {
+        "file": "assets/units/outpost/outpost.ini",
+        "sha256": "671883098269863a9ea3ef9f8692a784a5546b49af5e4f9c27f52f11356c511c",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.outpostT1.name",
+      "zhLookups": [
+        {
+          "property": "units.outpostT1.name",
+          "value": "瞭望塔"
+        }
+      ],
+      "zhName": "瞭望塔",
+      "spoken": "瞭望塔",
+      "wav": "unit/outpostT1.wav"
+    },
+    {
+      "type": "ini",
+      "key": "outpostT2",
+      "source": {
+        "file": "assets/units/outpost/outpostT2.ini",
+        "sha256": "6c8796644694f4a2fc758ba37da5de28330ac9e7faadee1b81582306d8053e4a",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "outpost.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.outpostT2.name",
+      "zhLookups": [
+        {
+          "property": "units.outpostT2.name",
+          "value": "瞭望塔 T2"
+        }
+      ],
+      "zhName": "瞭望塔 T2",
+      "spoken": "二级瞭望塔",
+      "wav": "unit/outpostT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "plasmaTank",
+      "source": {
+        "file": "assets/units/plasma_tank/plasma_tank.ini",
+        "sha256": "96299e43c0a98608ba6ab50b905fe56ccc7a917cbac22c448975cbd634743d70",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.plasmaTank.name",
+      "zhLookups": [
+        {
+          "property": "units.plasmaTank.name",
+          "value": "等离子坦克"
+        }
+      ],
+      "zhName": "等离子坦克",
+      "spoken": "等离子坦克",
+      "wav": "unit/plasmaTank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "creditsCrates",
+      "source": {
+        "file": "assets/units/resource_deposits/creditsCrate.ini",
+        "sha256": "69b5adbe7095dbb51c5684f023aec6b72e4661f64313de671ca23275d27d95cd",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.creditsCrates.name",
+      "zhLookups": [
+        {
+          "property": "units.creditsCrates.name",
+          "value": "资金箱子"
+        }
+      ],
+      "zhName": "资金箱子",
+      "spoken": "资金箱子",
+      "wav": "unit/creditsCrates.wav"
+    },
+    {
+      "type": "ini",
+      "key": "crystal_mid",
+      "source": {
+        "file": "assets/units/resource_deposits/crystal_mid.ini",
+        "sha256": "1dcdc3602becd71cd5c1e81a2040dc1861341549980f6c393f1c424767446f04",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "manual",
+      "zhProperty": null,
+      "zhLookups": [
+        {
+          "property": "units.crystal_mid.name",
+          "value": null
+        }
+      ],
+      "zhName": "中型水晶",
+      "spoken": "中型水晶",
+      "wav": "unit/crystal_mid.wav"
+    },
+    {
+      "type": "ini",
+      "key": "scout",
+      "source": {
+        "file": "assets/units/scout/scout.ini",
+        "sha256": "b9af06cde3b3d0b00b23ada976c50ec5b8a5024b5760f55d7edf3f253d37741b",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.scout.name",
+      "zhLookups": [
+        {
+          "property": "units.scout.name",
+          "value": "侦察者"
+        }
+      ],
+      "zhName": "侦察者",
+      "spoken": "侦察者",
+      "wav": "unit/scout.wav"
+    },
+    {
+      "type": "ini",
+      "key": "spyDrone",
+      "source": {
+        "file": "assets/units/spy_drone/spy_drone.ini",
+        "sha256": "ca282edf75c9ed485335a669f5959213c64611043b180cc63a85397cd565ec69",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.spyDrone.name",
+      "zhLookups": [
+        {
+          "property": "units.spyDrone.name",
+          "value": "间谍无人机"
+        }
+      ],
+      "zhName": "间谍无人机",
+      "spoken": "间谍无人机",
+      "wav": "unit/spyDrone.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_artillery",
+      "source": {
+        "file": "assets/units/tanks/artillery.ini",
+        "sha256": "0a0e7c217176dd403f058587d798a36321dc11ac54dc2a801a44f5ad9e083f5a",
+        "displayLocaleKey": "artillery",
+        "altNames": null,
+        "overrideAndReplace": "artillery",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.artillery.name",
+      "zhLookups": [
+        {
+          "property": "units.artillery.name",
+          "value": "自行火炮"
+        },
+        {
+          "property": "units.c_artillery.name",
+          "value": null
+        }
+      ],
+      "zhName": "自行火炮",
+      "spoken": "自行火炮",
+      "wav": "unit/c_artillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "heavyArtillery",
+      "source": {
+        "file": "assets/units/tanks/heavy_artillery.ini",
+        "sha256": "a03d396d96a56c6d942a916abff49f09b2e7dcf7220f05ab5f2f5fcfb31be22c",
+        "displayLocaleKey": null,
+        "altNames": "heavy_artillery",
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.heavyArtillery.name",
+      "zhLookups": [
+        {
+          "property": "units.heavyArtillery.name",
+          "value": "重型火炮"
+        }
+      ],
+      "zhName": "重型火炮",
+      "spoken": "重型火炮",
+      "wav": "unit/heavyArtillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_tank",
+      "source": {
+        "file": "assets/units/tanks/tank.ini",
+        "sha256": "11e259de2ddf7329458585e645811faef4a1c56b29a265b7c044001fd93b5359",
+        "displayLocaleKey": "tank",
+        "altNames": null,
+        "overrideAndReplace": "tank",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.tank.name",
+      "zhLookups": [
+        {
+          "property": "units.tank.name",
+          "value": "坦克"
+        },
+        {
+          "property": "units.c_tank.name",
+          "value": null
+        }
+      ],
+      "zhName": "坦克",
+      "spoken": "坦克",
+      "wav": "unit/c_tank.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_antiAirTurret",
+      "source": {
+        "file": "assets/units/turrets/turret_antiair.ini",
+        "sha256": "27af15c8cbd6298185af1a83bd2e4472f7eb74893d79413ad8e1e80e45a7ac46",
+        "displayLocaleKey": "antiAirTurret",
+        "altNames": null,
+        "overrideAndReplace": "antiAirTurret",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurret.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurret.name",
+          "value": "防空炮塔"
+        },
+        {
+          "property": "units.c_antiAirTurret.name",
+          "value": null
+        }
+      ],
+      "zhName": "防空炮塔",
+      "spoken": "防空炮塔",
+      "wav": "unit/c_antiAirTurret.wav"
+    },
+    {
+      "type": "ini",
+      "key": "antiAirTurretFlak",
+      "source": {
+        "file": "assets/units/turrets/turret_antiair_flakgun.ini",
+        "sha256": "8e8cec95be0923cac6093307976def0973e513cdca63313753d02bf36b021a28",
+        "displayLocaleKey": null,
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurretFlak.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurretFlak.name",
+          "value": "T2 - 高射炮"
+        }
+      ],
+      "zhName": "T2 - 高射炮",
+      "spoken": "二级高射炮",
+      "wav": "unit/antiAirTurretFlak.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_antiAirTurretT2",
+      "source": {
+        "file": "assets/units/turrets/turret_antiair_t2.ini",
+        "sha256": "78571aea0fd1088d6b4347905e30cd959be44a38ea406b876c0cf11f97ffb9c0",
+        "displayLocaleKey": "antiAirTurretT2",
+        "altNames": null,
+        "overrideAndReplace": "antiAirTurretT2",
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurretT2.name",
+          "value": "T2 - 防空炮塔"
+        },
+        {
+          "property": "units.c_antiAirTurretT2.name",
+          "value": null
+        }
+      ],
+      "zhName": "T2 - 防空炮塔",
+      "spoken": "二级防空炮塔",
+      "wav": "unit/c_antiAirTurretT2.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_antiAirTurretT3",
+      "source": {
+        "file": "assets/units/turrets/turret_antiair_t3.ini",
+        "sha256": "cb24a06ae8c27541f406149372b4da24668eadbe75d2cf23df16529f66c27688",
+        "displayLocaleKey": "antiAirTurretT3",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": null
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.antiAirTurretT3.name",
+      "zhLookups": [
+        {
+          "property": "units.antiAirTurretT3.name",
+          "value": "T3 - 防空炮塔"
+        },
+        {
+          "property": "units.c_antiAirTurretT3.name",
+          "value": null
+        }
+      ],
+      "zhName": "T3 - 防空炮塔",
+      "spoken": "三级防空炮塔",
+      "wav": "unit/c_antiAirTurretT3.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t1",
+      "source": {
+        "file": "assets/units/turrets/turret_t1.ini",
+        "sha256": "3afbdc6dff1a2ed10fc3e570bd4333460efb94161e752112bf1d2e48a1e400af",
+        "displayLocaleKey": "turret",
+        "altNames": null,
+        "overrideAndReplace": "turret",
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret.name",
+      "zhLookups": [
+        {
+          "property": "units.turret.name",
+          "value": "炮塔"
+        },
+        {
+          "property": "units.c_turret_t1.name",
+          "value": null
+        }
+      ],
+      "zhName": "炮塔",
+      "spoken": "炮塔",
+      "wav": "unit/c_turret_t1.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t1_artillery",
+      "source": {
+        "file": "assets/units/turrets/turret_t1_artillery.ini",
+        "sha256": "cbd6a287775240abfab2e8be46b3040b32647bf2361e7daa1f3045916a5d1139",
+        "displayLocaleKey": "turret_artillery",
+        "altNames": null,
+        "overrideAndReplace": "turret_artillery",
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_artillery.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_artillery.name",
+          "value": "火炮"
+        },
+        {
+          "property": "units.c_turret_t1_artillery.name",
+          "value": null
+        }
+      ],
+      "zhName": "火炮",
+      "spoken": "火炮",
+      "wav": "unit/c_turret_t1_artillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t1_lightning",
+      "source": {
+        "file": "assets/units/turrets/turret_t1_lightning.ini",
+        "sha256": "ce5d241fcd3aa5c23eee4627a157e02b60a0f49d6277e3aedf709a29a0b74680",
+        "displayLocaleKey": "turret_lightning",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_lightning.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_lightning.name",
+          "value": "闪电炮塔"
+        },
+        {
+          "property": "units.c_turret_t1_lightning.name",
+          "value": null
+        }
+      ],
+      "zhName": "闪电炮塔",
+      "spoken": "闪电炮塔",
+      "wav": "unit/c_turret_t1_lightning.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t2_artillery",
+      "source": {
+        "file": "assets/units/turrets/turret_t2_artillery.ini",
+        "sha256": "7c567ce9e2362c64ddee7d80e32be2f67db889b8a26aba27738f97f98afd0270",
+        "displayLocaleKey": "turret_artilleryT2",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_artilleryT2.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_artilleryT2.name",
+          "value": "火炮 T2"
+        },
+        {
+          "property": "units.c_turret_t2_artillery.name",
+          "value": null
+        }
+      ],
+      "zhName": "火炮 T2",
+      "spoken": "二级火炮",
+      "wav": "unit/c_turret_t2_artillery.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t2_flame",
+      "source": {
+        "file": "assets/units/turrets/turret_t2_flame.ini",
+        "sha256": "4144207792b3cb094a8e92bf5b601beaa3dbbc135ea5d7b6c9ba720c8f9d359c",
+        "displayLocaleKey": "turret_flamethrower",
+        "altNames": null,
+        "overrideAndReplace": "turret_flamethrower",
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_flamethrower.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_flamethrower.name",
+          "value": "火焰喷射器"
+        },
+        {
+          "property": "units.c_turret_t2_flame.name",
+          "value": null
+        }
+      ],
+      "zhName": "火焰喷射器",
+      "spoken": "火焰喷射器",
+      "wav": "unit/c_turret_t2_flame.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t2_gun",
+      "source": {
+        "file": "assets/units/turrets/turret_t2_gun.ini",
+        "sha256": "a995440f469c6924bcfe35fc0c26524a5e182889a29550d01bffc1589083ce34",
+        "displayLocaleKey": "turretT2",
+        "altNames": null,
+        "overrideAndReplace": "turretT2",
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turretT2.name",
+      "zhLookups": [
+        {
+          "property": "units.turretT2.name",
+          "value": "机枪 T2"
+        },
+        {
+          "property": "units.c_turret_t2_gun.name",
+          "value": null
+        }
+      ],
+      "zhName": "机枪 T2",
+      "spoken": "二级机枪",
+      "wav": "unit/c_turret_t2_gun.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t2_lightning",
+      "source": {
+        "file": "assets/units/turrets/turret_t2_lightning.ini",
+        "sha256": "47e44a2c6a506f1a46e849395ba372687067833a8c89faf5779119db5d63f37c",
+        "displayLocaleKey": "turret_lightningT2",
+        "altNames": null,
+        "overrideAndReplace": null,
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turret_lightningT2.name",
+      "zhLookups": [
+        {
+          "property": "units.turret_lightningT2.name",
+          "value": "闪电炮塔 T2"
+        },
+        {
+          "property": "units.c_turret_t2_lightning.name",
+          "value": null
+        }
+      ],
+      "zhName": "闪电炮塔 T2",
+      "spoken": "二级闪电炮塔",
+      "wav": "unit/c_turret_t2_lightning.wav"
+    },
+    {
+      "type": "ini",
+      "key": "c_turret_t3_gun",
+      "source": {
+        "file": "assets/units/turrets/turret_t3_gun.ini",
+        "sha256": "81b5dc7cb9c4cd667825c8de705ce7fda7bac3a4820428cf30fb10d27c992778",
+        "displayLocaleKey": "turretT3",
+        "altNames": null,
+        "overrideAndReplace": "turretT3",
+        "copyFrom": "turret_common_land.ini"
+      },
+      "zhStatus": "official",
+      "zhProperty": "units.turretT3.name",
+      "zhLookups": [
+        {
+          "property": "units.turretT3.name",
+          "value": "重机枪塔 T3"
+        },
+        {
+          "property": "units.c_turret_t3_gun.name",
+          "value": null
+        }
+      ],
+      "zhName": "重机枪塔 T3",
+      "spoken": "三级重机枪塔",
+      "wav": "unit/c_turret_t3_gun.wav"
+    }
+  ],
+  "excludedIni": [
+    {
+      "file": "assets/units/extractor/extractor_common.ini",
+      "sha256": "0252b195ada610ef74159bd56ffc6562c34bd5fa2202064e66b87b476643d98e",
+      "coreName": null,
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/mechs_large/mech_large_common.ini",
+      "sha256": "c9891f3be663623bb8b507e859f2b7c0e8110d18ec87e1629bfcc223628573ed",
+      "coreName": "NULL",
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/mechs_large/mech_med_common.ini",
+      "sha256": "cb6e2bb4927c3381834e506a7555ddefdd22c11075b96323738bdd457692251c",
+      "coreName": "NULL",
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/mechs_small/mechs_small_common.ini",
+      "sha256": "dc192cca66d4bca3f856d82263b1b011dbb83980f86c5c3333e65e22d795dafd",
+      "coreName": "NULL",
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/miscellaneous/example_faction_picker.ini",
+      "sha256": "7a5b3c1e35197ef6e9b36d8111f184533a6e625e41206532ef4b1cfde6a5fc8b",
+      "coreName": "example_faction_picker",
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/modular_spider/baseSlot.ini",
+      "sha256": "f2f30de9af1b53a2888bc43597d31761cc13957cc339a14462aefc47f823eead",
+      "coreName": null,
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/modular_spider/common_slot.ini",
+      "sha256": "5203ef191402e522d1d0bcac2d785aa74c0488639a5448db80588ff888f730f3",
+      "coreName": null,
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/modular_spider/common_weapon_slot.ini",
+      "sha256": "6521cb7b24a35b342621e04b4e5a707bb87b9855cce123276b8155f94df9e7b2",
+      "coreName": null,
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/test_tank/tank.ini",
+      "sha256": "cc8842f4a0ee99221ac95ada57a3ecaff8f197151972906c6d797fe7f726240e",
+      "coreName": "custom_tank",
+      "reason": "[core] dont_load: true"
+    },
+    {
+      "file": "assets/units/turrets/turret_common_land.ini",
+      "sha256": "215e4c2e37ba0b2a184a2d0900e84127d5b487085bb66b8d2908969e6f48f9a5",
+      "coreName": null,
+      "reason": "[core] dont_load: true"
+    }
+  ],
+  "categories": {
+    "land": "地面单位",
+    "air": "空中单位",
+    "sea": "海上单位",
+    "amphibious": "两栖单位",
+    "building": "建筑",
+    "experimental": "实验单位",
+    "experimental_land": "地面实验单位",
+    "experimental_air": "空中实验单位",
+    "experimental_sea": "海上实验单位",
+    "experimental_amphibious": "两栖实验单位",
+    "experimental_building": "实验建筑",
+    "other": "其他单位",
+    "mixed": "混合部队"
+  },
+  "events": {
+    "enemy_spotted": "发现敌方",
+    "enemy_damage": "我方单位受到攻击",
+    "construction_complete": "建造完成",
+    "unit_produced": "生产完成",
+    "unit_destroyed": "我方损失",
+    "enemy_destroyed": "已击毁敌方"
+  }
+}

@@ -228,13 +228,68 @@ describe('工作区 store 业务流', () => {
     expect(store.getState().activeConversationId).toBe(first.id)
   })
 
-  it('切换项目后对话互不影响', async () => {
+  it('重复打开当前目录时保留项目 ID、对话与未保存的编辑', async () => {
     await store.getState().init()
     await store.getState().openProject()
-    const s = store.getState()
-    s.createConversation()
-    // 重新打开同一个目录（模拟第二个项目）会去重，这里直接检查归属
-    expect(store.getState().conversations.every((c) => c.projectId === s.activeProjectId)).toBe(true)
+    store.getState().createConversation()
+    await store.getState().openFile(`${MOCK_PROJECT_ROOT}\\units\\rifle.txt`)
+    const { activeProjectId, activeConversationId, activeTabId } = store.getState()
+    store.getState().updateTabContent(activeTabId!, 'unsaved')
+    bridge.project.openFolderDialog = async () => ({
+      rootPath: `${MOCK_PROJECT_ROOT.replace(/\\/g, '/').toLowerCase()}/`,
+      name: '我的第一个模组',
+    })
+
+    await store.getState().openProject()
+
+    const reopened = store.getState()
+    expect(reopened.projects).toHaveLength(1)
+    expect(reopened).toMatchObject({ activeProjectId, activeConversationId, activeTabId, confirm: null })
+    expect(reopened.openTabs[0]).toMatchObject({ content: 'unsaved', dirty: true })
+  })
+
+  it('切换项目和重新导入同目录时恢复各自上次的对话', async () => {
+    await store.getState().init()
+    await store.getState().openProject()
+    store.getState().createConversation()
+    const a = store.getState()
+    bridge.project.openFolderDialog = async () => ({ rootPath: 'C:\\模组\\另一个项目', name: '另一个项目' })
+    bridge.project.readDir = async () => []
+    await store.getState().openProject()
+    store.getState().createConversation()
+    const b = store.getState()
+    expect(b.activeProjectId).not.toBe(a.activeProjectId)
+    expect(b.activeConversationId).not.toBe(a.activeConversationId)
+
+    bridge.mod.import = async () => ({ rootPath: MOCK_PROJECT_ROOT, name: '我的第一个模组' })
+    await store.getState().startModImport('folder')
+    expect(store.getState().projects).toHaveLength(2)
+    expect(store.getState()).toMatchObject({ activeProjectId: a.activeProjectId, activeConversationId: a.activeConversationId })
+    await store.getState().selectProject(b.activeProjectId!)
+    expect(store.getState()).toMatchObject({ activeProjectId: b.activeProjectId, activeConversationId: b.activeConversationId })
+  })
+
+  it('重启后恢复上次对话，但不会恢复其他项目或已删除的会话', async () => {
+    const disk = new Map<string, unknown>()
+    bridge.store.set = async (key, value) => { disk.set(key, value) }
+    bridge.store.get = async (key) => disk.get(key) as Awaited<ReturnType<typeof bridge.store.get>> ?? null
+    await store.getState().init()
+    await store.getState().openProject()
+    store.getState().createConversation()
+    const { activeProjectId, activeConversationId, projects, conversations } = store.getState()
+    expect(activeConversationId).not.toBeNull()
+    await store.getState().flushPersist()
+
+    const restarted = createWorkspaceStore(bridge)
+    await restarted.getState().init()
+    expect(restarted.getState()).toMatchObject({ activeProjectId, activeConversationId })
+
+    for (const history of [[], conversations.map((conversation) => ({ ...conversation, projectId: 'another-project' }))]) {
+      disk.set('workspace', { projects, activeProjectId, conversations: history, lastActiveConversationByProject: { [activeProjectId!]: activeConversationId } })
+      const invalidHistory = createWorkspaceStore(bridge)
+      await invalidHistory.getState().init()
+      expect(invalidHistory.getState()).toMatchObject({ activeProjectId, activeConversationId: null })
+    }
   })
 
   it('打开文件、编辑、保存（含 BOM 与中文内容）', async () => {
@@ -505,6 +560,21 @@ describe('M7 收藏（书签）', () => {
     // 未激活项目时 isBookmarked 为 false（activeProjectId 为 null 场景）
     store.getState().removeProject(store.getState().projects[0].id)
     expect(store.getState().isBookmarked(`${MOCK_PROJECT_ROOT}\\mod.json`)).toBe(false)
+  })
+
+  it('项目有正在运行的 AI 对话时拒绝移除，避免流继续写入已删除对话', async () => {
+    await store.getState().init()
+    await store.getState().openProject()
+    store.getState().createConversation()
+    const projectId = store.getState().activeProjectId!
+    const conversationId = store.getState().activeConversationId!
+    store.setState({ aiStreamingConversationId: conversationId })
+
+    store.getState().removeProject(projectId)
+
+    expect(store.getState().projects.some((project) => project.id === projectId)).toBe(true)
+    expect(store.getState().conversations.some((conversation) => conversation.id === conversationId)).toBe(true)
+    expect(store.getState().toast).toContain('AI 正在回复中')
   })
 
   it('移除非活动项目不影响当前项目的标签、文件树与活动状态（回归）', async () => {

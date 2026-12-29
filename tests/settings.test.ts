@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, clamp, sanitizeSettings } from '../src/utils/settings'
 import { DEFAULT_COMMUNITY_ENDPOINT } from '../src/services/communityApi'
-import type { AppSettings } from '../src/types/domain'
+import type { AppSettings, Conversation } from '../src/types/domain'
 import { createWorkspaceStore } from '../src/stores/workspace'
 import { createMockBridge } from '../src/services/mockBridge'
 
@@ -133,6 +133,36 @@ describe('设置清洗', () => {
     expect(restored.getState().settings.gameAutoCollect).toBe(false)
   })
 
+  it('workspace 超限重试使用最新对话快照，不回滚并发追加的 AI 消息', async () => {
+    const bridge = createMockBridge()
+    let workspaceWrites = 0
+    let savedWorkspace: unknown
+    const store = createWorkspaceStore(bridge)
+    bridge.store.set = async (key, value) => {
+      if (key !== 'workspace') return
+      workspaceWrites += 1
+      if (workspaceWrites === 1) {
+        const current = store.getState().conversations[0]
+        const appended = { id: 'm2', role: 'assistant' as const, content: '新回复', createdAt: 2 }
+        store.setState({ conversations: [{ ...current, messages: [...current.messages, appended] }] })
+        throw new Error('workspace 超过 50MB')
+      }
+      savedWorkspace = value
+    }
+    await store.getState().init()
+    const initial: Conversation = {
+      id: 'c1', projectId: 'p1', title: 'AI 对话', createdAt: 1, updatedAt: 1, archived: false,
+      messages: [{ id: 'm1', role: 'user', content: '开始', createdAt: 1 }],
+    }
+    store.setState({ conversations: [initial] })
+
+    await store.getState().flushPersist()
+
+    expect(workspaceWrites).toBe(2)
+    expect((savedWorkspace as { conversations: Conversation[] }).conversations[0].messages).toHaveLength(2)
+    expect(store.getState().conversations[0].messages).toHaveLength(2)
+  })
+
   it('游戏内语音提醒默认开启，兼容旧设置并保存用户选择', async () => {
     expect(DEFAULT_SETTINGS.gameVoiceAdvisorEnabled).toBe(true)
     expect(sanitizeSettings({}).gameVoiceAdvisorEnabled).toBe(true)
@@ -163,7 +193,7 @@ describe('设置清洗', () => {
 
   it('M29 布局字段：比例夹紧、布尔校验、损坏数据回退', () => {
     expect(DEFAULT_SETTINGS.layout).toEqual({
-      rightARatio: 0.38,
+      rightARatio: 0.28,
       rightACollapsed: false,
       leftCollapsed: false,
       rightCollapsed: false,
@@ -218,9 +248,7 @@ describe('设置清洗', () => {
 
   it('社区服务器固定为内置地址，旧明文令牌不再进入渲染层设置', () => {
     expect(DEFAULT_SETTINGS.ai.communityEndpoint).toBe(DEFAULT_COMMUNITY_ENDPOINT)
-    const saved = sanitizeSettings({ ai: { communityEndpoint: 'https://example.invalid', communityToken: '  sk-test  ' } })
-    expect(saved.ai.communityEndpoint).toBe(DEFAULT_COMMUNITY_ENDPOINT)
-    // 令牌只在主进程安全存储（safeStorage）中留存；清洗后的设置绝不包含明文令牌
-    expect('communityToken' in saved.ai).toBe(false)
+    const saved = sanitizeSettings({ ai: { communityEndpoint: 'https://example.invalid', communityToken: 'sk-test', provider: 'deepseek', deepseekApiKey: 'test-key', deepseekModel: 'custom-model', communityModel: 'custom-model' } })
+    expect(saved.ai).toEqual({ communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT })
   })
 })

@@ -47,7 +47,6 @@ const knowledgePack = createKnowledgePack(
 )
 const communityCredentials = createSecureCredentials(store, safeStorage)
 const communityAuth = createCommunityAuth({ credentials: communityCredentials })
-// DeepSeek API Key 同样只走 safeStorage（独立键）；渲染层只见「已配置」状态
 const deepSeekCredentials = createSecureCredentials(store, safeStorage, DEEPSEEK_CREDENTIAL_KEY)
 
 /** 全部 IPC 通道共享的依赖与可变状态（见 ipc.ts 的 IpcContext） */
@@ -60,7 +59,6 @@ const ctx = createIpcContext({
   updater: { checkForUpdates, downloadUpdate, quitAndInstall, isPackaged },
   windows: { getAllWindows: () => BrowserWindow.getAllWindows() },
   communityAuth,
-  deepSeekCredentials,
 })
 
 function createWindow(): BrowserWindow {

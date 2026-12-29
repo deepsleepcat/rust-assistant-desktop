@@ -663,8 +663,9 @@ function EditorPane({
           mapEditMode ? (
             <EditorMirror
               value={tab.content}
+              tabId={tab.id}
               onChange={(content) => updateTabContent(tab.id, content)}
-              onCursor={(line, col) => setEditorPos({ line, col })}
+              onCursor={(line, col) => setEditorPos({ line, col, tabId: tab.id })}
               onSave={() => void saveTab(tab.id)}
               onUndo={() => undoTab(tab.id)}
               onRedo={() => redoTab(tab.id)}
@@ -688,8 +689,9 @@ function EditorPane({
         ) : (
         <EditorMirror
           value={tab.content}
+          tabId={tab.id}
           onChange={(content) => updateTabContent(tab.id, content)}
-          onCursor={(line, col) => setEditorPos({ line, col })}
+          onCursor={(line, col) => setEditorPos({ line, col, tabId: tab.id })}
           onSave={() => void saveTab(tab.id)}
           onUndo={() => undoTab(tab.id)}
           onRedo={() => redoTab(tab.id)}

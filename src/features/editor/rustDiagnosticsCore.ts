@@ -1,5 +1,5 @@
 /** Shared, renderer-free Rusted Warfare INI value diagnostics. */
-import { parseConfigIni, splitTopLevelConfigValue, UNCLOSED_MULTILINE_MESSAGE } from '../../services/configSyntax'
+import { parseConfigIni, splitTopLevelConfigValue, UNCLOSED_MULTILINE_MESSAGE, type ConfigSection } from '../../services/configSyntax'
 
 type ValueTypeInfo = { name: string; type: string; rule?: string; list?: string; describe?: string }
 
@@ -299,4 +299,83 @@ export function lintIniText(
     diagnostics.push({ from, to, message: UNCLOSED_MULTILINE_MESSAGE, severity: 'error' })
   }
   return diagnostics
+}
+
+export const RUST_LOCAL_VALUE_RULES = ['checkPositiveCoreStats', 'checkPositiveMovementSpeed', 'checkPositiveRotateTurnSpeed'] as const
+
+type LocalValueRule = typeof RUST_LOCAL_VALUE_RULES[number]
+type LocalValueIssue = {
+  line: number
+  message: string
+  severity: 'error' | 'warning'
+  suggestion: string
+  ruleId: LocalValueRule
+  evidence: string
+}
+
+const CORE_STATS = new Set(['maxhp', 'mass', 'radius'])
+const MOVEMENT_SPEED_KEYS = new Set(['movespeed', 'moveaccelerationspeed', 'movedecelerationspeed'])
+const PRICE_SEGMENT_RE = /^(?:[^=:,]+[=:])?-?\d+(?:\.\d+)?$/
+
+function priceSegmentNegative(segment: string): boolean {
+  const number = /-?\d+(?:\.\d+)?$/.exec(segment)
+  return number ? Number(number[0]) < 0 : false
+}
+
+/** 可在主进程和编辑器运行；由调用方提供词典，不加载渲染层数据或项目索引。 */
+export function checkLocalNumericRule(
+  ruleId: LocalValueRule,
+  sections: readonly ConfigSection[],
+  sectionName: (section: ConfigSection) => string,
+  keyName: (key: string) => string,
+): LocalValueIssue[] {
+  const issues: LocalValueIssue[] = []
+  for (const section of sections) {
+    const name = sectionName(section)
+    if (ruleId === 'checkPositiveCoreStats' ? name !== 'core'
+      : ruleId === 'checkPositiveMovementSpeed' ? name !== 'movement'
+        : name !== 'movement' && name !== 'attack') continue
+    for (const { key, value, line } of section.kvs) {
+      const normalizedKey = keyName(key).toLowerCase()
+      const core = ruleId === 'checkPositiveCoreStats'
+      const price = core && normalizedKey === 'price'
+      const movement = ruleId === 'checkPositiveMovementSpeed'
+      if (!price && !(core ? CORE_STATS.has(normalizedKey)
+        : movement ? MOVEMENT_SPEED_KEYS.has(normalizedKey)
+          : normalizedKey === (name === 'movement' ? 'maxturnspeed' : 'turretturnspeed'))) continue
+      const label = `「${key}」`
+      const add = (message: string, suggestion: string, severity: LocalValueIssue['severity'] = 'error') => {
+        issues.push({ line, message, suggestion, severity, ruleId, evidence: value })
+      }
+      if (price) {
+        // 引擎按逗号或竖线分价格段，接受纯数字或 资源名[=:]数字。
+        const nonNegative = '改成 ≥ 0 的数值（免费单位用 0）'
+        if (/[,|，]/.test(value)) {
+          const segments = splitTopLevelConfigValue(value).flatMap((s) => s.split('|')).map((s) => s.trim()).filter(Boolean)
+          if (segments.length === 0 || !segments.every((segment) => PRICE_SEGMENT_RE.test(segment))) {
+            add(`${label}的值「${value}」不是合法价格`, '用数字（如 price: 500）或资源价格（如 price: 20,矿=500）')
+          } else if (segments.some(priceSegmentNegative)) {
+            add(`${label}包含负价格，游戏会拒绝`, nonNegative)
+          }
+        } else if (PRICE_SEGMENT_RE.test(value)) {
+          if (priceSegmentNegative(value)) add(`${label}不能为负数`, nonNegative)
+        } else {
+          const n = value.trim() ? Number(value) : NaN
+          if (!Number.isFinite(n)) add(`${label}的值「${value}」不是数字`, '改成数字（如 price: 500）或资源价格（如 price: 20,矿=500）')
+          else if (n < 0) add(`${label}不能为负数，当前为 ${n}`, nonNegative)
+        }
+        continue
+      }
+      const n = value.trim() ? Number(value) : NaN
+      if (!Number.isFinite(n)) {
+        const example = core ? 'maxHp: 500' : movement ? 'moveSpeed: 1.0' : 'maxTurnSpeed: 1.0'
+        add(`${label}的值「${value}」不是数字`, `改成数字（如 ${example}）`)
+      } else if (n < 0) {
+        add(`${label}不能为负数，当前为 ${n}`, '改成 ≥ 0 的数值')
+      } else if (n === 0 && core) {
+        add(`${label}为 0（单位会立即死亡/不可选中）`, '改成大于 0 的数值；判定/模板单位可保持 0', 'warning')
+      }
+    }
+  }
+  return issues
 }

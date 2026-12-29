@@ -4,8 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
+import { COMMUNITY_MODEL_ALIAS, COMMUNITY_MODEL_PROVIDER } from './ohMyPiProtocol'
 import type {
-  DeepSeekConfig,
+  CommunityModelRuntime,
   OhMyPiRpc,
   RpcCommand,
   RpcFrame,
@@ -46,11 +47,10 @@ export function resolveOhMyPiDependencies(): string {
   return unpacked && fs.existsSync(unpacked) ? unpacked : path.resolve(__dirname, '../../node_modules')
 }
 
-function helperJson<T>(executable: string, helper: string, packageRoot: string, args: string[], env: NodeJS.ProcessEnv, input?: string): T {
-  const result = spawnSync(executable, [helper, '--package-root', packageRoot, ...args], {
+function helperJson<T>(executable: string, helper: string, packageRoot: string, args: string[], env: NodeJS.ProcessEnv): T {
+  const result = spawnSync(executable, ['--no-env-file', helper, '--package-root', packageRoot, ...args], {
     cwd: packageRoot,
     env,
-    input,
     encoding: 'utf8',
     timeout: 30_000,
     windowsHide: true,
@@ -74,6 +74,8 @@ function isolatedEnvironment(configDir: string, agentDir: string): NodeJS.Proces
   const env = { ...process.env }
   delete env.DEEPSEEK_API_KEY
   delete env.PI_PROFILE
+  env.NO_PROXY = '127.0.0.1'
+  env.no_proxy = env.NO_PROXY
   env.HOME = configDir
   env.USERPROFILE = configDir
   env.PI_CONFIG_DIR = '.omp-isolated'
@@ -87,11 +89,7 @@ export function inspectOhMyPiLsp(projectRoot: string, dependencies: string): OhM
   const packageRoot = path.join(dependencies, '@oh-my-pi', 'pi-coding-agent')
   const env = { ...process.env }
   delete env.DEEPSEEK_API_KEY
-  return helperJson<OhMyPiLspInspection>(executable, helper, packageRoot, ['--mode', 'inspect', '--cwd', projectRoot], env)
-}
-
-function seedAuthStore(executable: string, helper: string, packageRoot: string, agentDir: string, apiKey: string, configDir: string): void {
-  helperJson<{ ok: true }>(executable, helper, packageRoot, ['--mode', 'seed-auth', '--cwd', configDir, '--agent-dir', agentDir], isolatedEnvironment(configDir, agentDir), apiKey)
+  return helperJson<OhMyPiLspInspection>(executable, helper, packageRoot, ['--cwd', projectRoot], env)
 }
 
 function writeExplicitLspConfig(agentDir: string, executable: string, configDir: string, approved: OhMyPiLspServer[], defaultServerNames: string[]): void {
@@ -127,8 +125,8 @@ function writeExplicitLspConfig(agentDir: string, executable: string, configDir:
 
 function killProcessTree(child: ReturnType<typeof spawn>): void {
   if (process.platform === 'win32' && child.pid) {
-    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-    return
+    const killed = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    if (killed.status === 0) return
   }
   child.kill()
 }
@@ -138,7 +136,6 @@ export interface OhMyPiRuntime {
   agentDir: string
   executable: string
   packageRoot: string
-  helper: string
   launcherPath: string
   cleanupOnExit: () => void
 }
@@ -151,14 +148,19 @@ export function createOhMyPiRuntime(): OhMyPiRuntime {
   fs.mkdirSync(agentDir, { recursive: true })
   const wrapper = path.join(configDir, 'lsp-env-guard.mjs')
   fs.writeFileSync(wrapper, LSP_WRAPPER_SOURCE, { encoding: 'utf8', mode: 0o700 })
-  const cleanupOnExit = () => fs.rmSync(configDir, { recursive: true, force: true })
+  const cleanupOnExit = () => {
+    try {
+      fs.rmSync(configDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
+    } catch {
+      console.warn('无法清理 oh-my-pi 临时配置目录')
+    }
+  }
   process.once('exit', cleanupOnExit)
   return {
     configDir,
     agentDir,
     executable,
     packageRoot: path.join(dependencies, '@oh-my-pi', 'pi-coding-agent'),
-    helper: path.join(__dirname, 'ohMyPiLspProbe.js'),
     launcherPath: wrapper,
     cleanupOnExit,
   }
@@ -170,7 +172,7 @@ export function cleanupOhMyPiRuntime(runtime: OhMyPiRuntime): void {
 }
 
 export function startOhMyPiRpc(
-  config: DeepSeekConfig,
+  config: CommunityModelRuntime,
   projectRoot: string,
   onFrame: (frame: RpcFrame) => void,
   systemPrompt?: string,
@@ -180,13 +182,30 @@ export function startOhMyPiRpc(
   runtime?: OhMyPiRuntime,
 ): OhMyPiRpc {
   const currentRuntime = runtime ?? createOhMyPiRuntime()
-  const { configDir, agentDir, executable, packageRoot, helper } = currentRuntime
+  const { configDir, agentDir, executable, packageRoot } = currentRuntime
   const entry = path.join(packageRoot, 'dist', 'cli.js')
   const configFile = path.join(configDir, 'settings.yaml')
-  fs.writeFileSync(configFile, 'lsp.projectConfig: false\nlsp.localBinaries: false\nlsp.workspaceDiagnostics: false\nlsp.shared: false\n', { encoding: 'utf8', mode: 0o600 })
+  fs.writeFileSync(configFile, 'lsp.projectConfig: false\nlsp.localBinaries: false\nlsp.workspaceDiagnostics: false\nlsp.shared: false\nretry.modelFallback: false\n', { encoding: 'utf8', mode: 0o600 })
   if (enableLsp) writeExplicitLspConfig(agentDir, executable, configDir, approvedLsp, lspDefaultServerNames)
-  seedAuthStore(executable, helper, packageRoot, agentDir, config.apiKey, configDir)
-  const args = [entry, '--mode', 'rpc', '--no-session', '--no-extensions', '--no-skills', '--no-rules', '--no-context-files', '--config', configFile, '--cwd', projectRoot]
+  fs.writeFileSync(path.join(agentDir, 'models.yml'), JSON.stringify({
+    providers: {
+      [COMMUNITY_MODEL_PROVIDER]: {
+        baseUrl: config.baseUrl,
+        api: 'openai-completions',
+        apiKey: config.capability,
+        models: [{
+          id: COMMUNITY_MODEL_ALIAS,
+          name: 'Community model',
+          supportsTools: true,
+          reasoning: config.model.reasoning,
+          contextWindow: config.model.contextWindow,
+          maxTokens: config.model.maxTokens,
+        }],
+      },
+    },
+  }), { encoding: 'utf8', mode: 0o600 })
+  const args = ['--no-env-file', entry, '--mode', 'rpc', '--no-session', '--no-extensions', '--no-skills', '--no-rules', '--no-context-files', '--config', configFile, '--cwd', projectRoot,
+    '--provider', COMMUNITY_MODEL_PROVIDER, '--model', COMMUNITY_MODEL_ALIAS, '--models', `${COMMUNITY_MODEL_PROVIDER}/${COMMUNITY_MODEL_ALIAS}`]
   if (enableLsp) args.push('--tools', 'lsp', '--approval-mode', 'write')
   else args.push('--no-tools')
   if (systemPrompt) args.push('--system-prompt', systemPrompt)
@@ -221,7 +240,6 @@ export function startOhMyPiRpc(
     lines.close()
     child.stdin.destroy()
     killProcessTree(child)
-    cleanupOhMyPiRuntime(currentRuntime)
   }
 
   function sendFrame(frame: RpcCommand | RpcExtensionUiResponse): void {
@@ -235,6 +253,7 @@ export function startOhMyPiRpc(
 
   child.once('error', () => close(new Error('无法启动 oh-my-pi 引擎，请重新安装应用或重新构建')))
   child.once('exit', (code) => close(new Error(`oh-my-pi 引擎意外退出（${code ?? '已中断'}）`)))
+  child.once('close', () => cleanupOhMyPiRuntime(currentRuntime))
   child.stdin.on('error', () => close(new Error('oh-my-pi 引擎连接已关闭')))
   lines.on('line', (line) => {
     if (stopped) return
@@ -260,7 +279,7 @@ export function startOhMyPiRpc(
     }
     if (frame.type === 'prompt_result' && frame.id) {
       if (frame.status === 'completed' || frame.status === 'yielded') promptResolve?.(frame)
-      else promptReject?.(new Error(`oh-my-pi 对话结束：${frame.status}`))
+      else promptReject?.(new Error(frame.status === 'error' ? '社区模型未能完成回复，请稍后重试' : '社区模型回复已中断'))
       promptResolve = undefined
       promptReject = undefined
     }

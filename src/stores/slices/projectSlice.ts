@@ -12,7 +12,8 @@ import type { ProjectInfo } from '../../types/domain'
 import type { ModCreateInput, ModImportKind } from '../../types/bridge'
 import type { GameModImportSource, WorkspaceStore } from '../types'
 import { sanitizeSettings } from '../../utils/settings'
-import { resetProjectWorkspaceState, type ProjectSliceDeps } from './projectShared'
+import { lastConversationInProject } from '../../utils/conversation'
+import { normPath, resetProjectWorkspaceState, type ProjectSliceDeps } from './projectShared'
 import { createTreeActions } from './projectTreeSlice'
 import { createEditorTabActions } from './projectTabsSlice'
 import { createFileActions } from './projectFilesSlice'
@@ -56,10 +57,18 @@ function createProjectActions(ctx: {
 }) {
   const { set, get, deps, historyByTab } = ctx
   let gameImportInFlight = false
+  const rootKey = (rootPath: string) => (/^(?:[a-z]:[\\/]|\\\\|\/\/[^/])/i.test(rootPath) ? normPath(rootPath) : rootPath).replace(/\/+$/, '')
+  const findOpenProjectForRoot = (rootPath: string) => {
+    const key = rootKey(rootPath)
+    return get().projects.find((project) => rootKey(project.rootPath) === key)
+  }
   return {
     async openProject() {
       const opened = await deps.bridge.project.openFolderDialog()
       if (!opened) return
+      // 同一个模组应保留原项目 ID，才能找回以项目 ID 归档的 AI 对话。
+      const existing = findOpenProjectForRoot(opened.rootPath)
+      if (existing) return get().selectProject(existing.id)
       const project: ProjectInfo = {
         id: crypto.randomUUID(),
         name: opened.name,
@@ -119,6 +128,10 @@ function createProjectActions(ctx: {
       try {
         const imported = await deps.bridge.mod.import(kind)
         if (!imported) return
+        if (kind === 'folder') {
+          const existing = findOpenProjectForRoot(imported.rootPath)
+          if (existing) return await get().selectProject(existing.id)
+        }
         const prevActiveId = get().activeProjectId // 失败清理时回退到导入前的项目
         const project: ProjectInfo = {
           id: crypto.randomUUID(),
@@ -251,11 +264,12 @@ function createProjectActions(ctx: {
       // 有未保存编辑时先确认（防止静默丢弃）
       await get().confirmDirtySwitch(async () => {
         historyByTab.clear()
+        const { conversations, lastActiveConversationByProject } = get()
         set({
           activeProjectId: id,
           ...resetProjectWorkspaceState(),
           // 切换回该项目时恢复它上次的活跃对话（其余工作区状态一律重置，防串数据）
-          activeConversationId: get().lastActiveConversationByProject[id] ?? null,
+          activeConversationId: lastConversationInProject(conversations, lastActiveConversationByProject, id),
         })
         await get().refreshTree()
         deps.persist()
@@ -264,6 +278,13 @@ function createProjectActions(ctx: {
 
     removeProject(id: string) {
       const s = get()
+      const streamingConversation = s.conversations.find((conversation) =>
+        conversation.id === s.aiStreamingConversationId && conversation.projectId === id,
+      )
+      if (streamingConversation) {
+        get().notify('该项目的 AI 正在回复中，请先停止并等待结束后再移除项目')
+        return
+      }
       // 同步清理该项目的“最后活跃对话”记录，避免残留占用
       const lastActive = { ...s.lastActiveConversationByProject }
       delete lastActive[id]

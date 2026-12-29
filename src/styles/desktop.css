@@ -49,9 +49,6 @@
 .desktop-shell .tab { border-right: 0; }
 .desktop-shell .editor-head { border-bottom: 0; }
 .desktop-shell .editor-gutter { border-right: 0; }
-.desktop-shell .conv-view-header { border-bottom: 0; }
-.desktop-shell .conversation-list { border-bottom: 0; }
-.desktop-shell .conv-input-area { border-top: 0; }
 .desktop-shell .settings-page-header { border-bottom: 0; }
 .desktop-shell .settings-content > .setting-section + .setting-section { border-top: 0; }
 .desktop-shell .setting-row { border-bottom: 0; }
@@ -123,7 +120,6 @@ html[data-theme="dark"] .app::before {
   display: flex;
   flex-direction: column;
   border-radius: var(--desktop-frame-radius);
-  corner-shape: squircle;
   overflow: clip;
   background: var(--desktop-seam);
 }
@@ -457,9 +453,20 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
   font-size: 12px;
   white-space: nowrap;
 }
-.statusbar .sb-left,
+.statusbar .sb-left {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--sp-1);
+}
+.statusbar .sb-left > .sb-project-name,
+.statusbar .sb-left > .sb-file-name,
 .statusbar .sb-git-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.statusbar .sb-left { flex: 1 1 0; }
+.statusbar .sb-left > .sb-project-name,
+.statusbar .sb-left > .sb-file-name { flex: 1 1 0; }
+.statusbar .sb-left.has-file > .sb-project-name { flex: 0 1 auto; max-width: 42%; }
+.statusbar .sb-context-separator { flex: none; color: var(--text-muted); }
 .statusbar .sb-group,
 .statusbar .sb-connection { display: flex; align-items: center; gap: var(--sp-2); }
 .statusbar .sb-meta { margin-inline-start: auto; }
@@ -511,7 +518,6 @@ body.ra-low-performance .desktop-shell .wb-left { background: var(--surface-1); 
 .desktop-workbench > :is(.wb-left, .wb-editor, .wb-right) {
   border: 0;
   border-radius: var(--desktop-panel-radius);
-  corner-shape: squircle;
   overflow: clip;
 }
 .has-backdrop .desktop-workbench > :is(.wb-left, .wb-editor, .wb-right) {
@@ -692,7 +698,6 @@ body.ra-low-performance .desktop-workbench > .splitter::after { transition: none
   overflow-y: auto;
   background: var(--surface-1);
   border-radius: var(--settings-nav-radius);
-  corner-shape: squircle;
 }
 .settings-page-body .settings-content {
   min-height: 0;
@@ -702,7 +707,6 @@ body.ra-low-performance .desktop-workbench > .splitter::after { transition: none
   scrollbar-gutter: stable;
   background: var(--surface-0);
   border-radius: var(--desktop-panel-radius);
-  corner-shape: squircle;
 }
 .has-backdrop .settings-page-header { background: var(--veil-panel); }
 /* 设置分栏用同一层底色填满接缝，两个面板只做轻微的色阶提亮。 */
@@ -721,7 +725,6 @@ html[data-theme="dark"] .btn.primary { --icon-filter: brightness(0); }
   padding: 0 11px;
   border: var(--desktop-hairline) solid transparent;
   border-radius: calc(var(--settings-nav-radius) - var(--settings-nav-padding));
-  corner-shape: squircle;
   background: transparent;
   color: var(--text-secondary);
   font: 12.5px var(--font-ui);

@@ -6,8 +6,9 @@ import { joinProjectPath } from '../../../utils/projectPath'
 
 type CheckIssue = { level: 'error' | 'warning' | 'info'; message: string; file?: string; locations?: CheckLocation[] }
 
-export function CheckModal({ title, issues, scanned, pending, failure, onRetry, onClose }: {
+export function CheckModal({ title, source, issues, scanned, pending, failure, onRetry, onClose }: {
   title: string
+  source: '单位检查' | '运行前检查'
   issues: CheckIssue[]
   scanned?: string
   pending?: boolean
@@ -18,6 +19,16 @@ export function CheckModal({ title, issues, scanned, pending, failure, onRetry, 
   const errors = issues.filter((issue) => issue.level === 'error')
   const warnings = issues.filter((issue) => issue.level === 'warning')
   const info = issues.filter((issue) => issue.level === 'info')
+  const projectId = useWorkspaceStore((s) => s.activeProjectId)
+  const askAi = (issue: CheckIssue) => {
+    if (!projectId) return
+    const locations = issue.locations?.length
+      ? issue.locations.map(({ file, line }) => ({ path: file, ...(line && line > 0 ? { line } : {}) }))
+      : issue.file ? [{ path: issue.file }] : []
+    if (useWorkspaceStore.getState().askAiAboutModCheck(projectId, {
+      kind: 'modCheck', source, severity: issue.level, message: issue.message, locations,
+    })) onClose()
+  }
 
   const openLocation = ({ file, line }: CheckLocation) => {
     const store = useWorkspaceStore.getState()
@@ -53,6 +64,7 @@ export function CheckModal({ title, issues, scanned, pending, failure, onRetry, 
                             </button>
                           ))}
                           {!issue.locations?.length && issue.file && <code>{issue.file}</code>}
+                          {projectId && <button type="button" className="btn mod-check-location" onClick={() => askAi(issue)} title="加入 AI 草稿，不会立即发送">问 AI</button>}
                         </div>
                       </li>
                     ))}

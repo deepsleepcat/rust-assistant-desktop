@@ -17,6 +17,7 @@ import { BilingualLabel } from '../../components/BilingualLabel'
 import { PromptModal } from '../../components/Modal'
 import { PanelState } from '../../components/PanelState'
 import { formatRelativeTime } from '../../utils/conversation'
+import { findTreeNode } from '../../utils/tree'
 import { BulkRenameModal, UnitRenameModal } from './BulkRenameModals'
 
 /** 排序树节点：文件夹始终优先，组内按所选字段（名称/类型/大小/修改时间） */
@@ -118,8 +119,6 @@ export function ProjectPanel() {
   return (
     <section className="panel" style={{ flex: 1, minHeight: 0 }}>
       <div className="panel-header project-panel-toolbar">
-        <IconFolderOpen2 size={13} />
-        <span className="project-panel-name" title={project?.name}>{project?.name}</span>
         <select
           className="sort-select"
           value={settings.fileSort}
@@ -176,6 +175,17 @@ export function ProjectPanel() {
           <AppIcon name="plus" size={14} />
         </button>
       </div>
+      <FavoritesList
+        onOpenFile={(path) => void useWorkspaceStore.getState().openFile(path)}
+        onToggleDir={(path) => {
+          const state = useWorkspaceStore.getState()
+          if (activeProjectId && collapsedIds[activeProjectId]) {
+            setCollapsedIds((s) => ({ ...s, [activeProjectId]: false }))
+            if (findTreeNode(state.treeRoot, path)?.expanded) return
+          }
+          state.toggleDir(path)
+        }}
+      />
       {projects.length === 0 ? (
         <div className="empty-state project-empty-state">
           <AppIcon name="folder" size={28} />
@@ -197,6 +207,7 @@ export function ProjectPanel() {
                   role="button"
                   tabIndex={0}
                   aria-expanded={expanded}
+                  aria-label={p.name}
                   onClick={() => toggleProjectRow(p.id)}
                   onKeyDown={(e) => {
                     // M29：键盘切换/折叠项目（Enter/Space）
@@ -205,7 +216,7 @@ export function ProjectPanel() {
                       toggleProjectRow(p.id)
                     }
                   }}
-                  title={p.rootPath}
+                  title={`${p.name}\n${p.rootPath}`}
                 >
                   <span className={`proj-chev${expanded ? ' open' : ''}`}>
                     <IconChevronRight size={13} />
@@ -248,7 +259,6 @@ export function ProjectPanel() {
                       // M29：根树加载态——「正在读取」与「空项目」不再混为一种
                       <PanelState kind="loading" title="正在加载项目文件…" />
                     )}
-                    <FavoritesList onOpenFile={(path) => void useWorkspaceStore.getState().openFile(path)} />
                   </div>
                 )}
               </div>
@@ -288,10 +298,6 @@ export function ProjectPanel() {
       )}
     </section>
   )
-}
-
-function IconFolderOpen2({ size }: { size?: number }) {
-  return <AppIcon name="folder" size={size ?? 13} />
 }
 
 /**
@@ -606,7 +612,7 @@ function TreeRow({
 }
 
 /** 收藏列表：点击文件打开、点击文件夹展开定位（快速跳转；仅显示当前项目的收藏） */
-function FavoritesList({ onOpenFile }: { onOpenFile: (path: string) => void }) {
+function FavoritesList({ onOpenFile, onToggleDir }: { onOpenFile: (path: string) => void; onToggleDir: (path: string) => void }) {
   const bookmarks = useWorkspaceStore((s) => s.bookmarks)
   const project = useWorkspaceStore((s) => s.projects.find((p) => p.id === s.activeProjectId) ?? null)
   if (!project) return null
@@ -631,7 +637,7 @@ function FavoritesList({ onOpenFile }: { onOpenFile: (path: string) => void }) {
             onClick={() => {
               if (b.isDirectory) {
                 // 文件夹：展开/收起该目录
-                useWorkspaceStore.getState().toggleDir(b.path)
+                onToggleDir(b.path)
               } else {
                 onOpenFile(b.path)
               }
@@ -639,7 +645,7 @@ function FavoritesList({ onOpenFile }: { onOpenFile: (path: string) => void }) {
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                if (b.isDirectory) useWorkspaceStore.getState().toggleDir(b.path)
+                if (b.isDirectory) onToggleDir(b.path)
                 else onOpenFile(b.path)
               }
             }}

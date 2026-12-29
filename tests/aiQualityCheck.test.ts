@@ -2,7 +2,7 @@
  * AI 写后质检（任务 3）纯函数测试：行起始表、偏移量→行号、诊断→可操作清单、
  * 建议映射、条目上限折叠。
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { joinProjectPath, lineNumberAt, lineStarts, lintItemsToFeedback, qualityCheckContent, suggestionFor, toLintItems } from '../src/features/ai/aiQualityCheck'
 
 describe('joinProjectPath', () => {
@@ -131,7 +131,7 @@ describe('合并截断（第二轮审查回归）', () => {
 
 describe('lintItemsToFeedback（M26-3 自纠反馈格式化）', () => {
   it('生成含行号/问题/建议/写回指令的修正消息', () => {
-    const msg = lintItemsToFeedback([
+    const msg = lintItemsToFeedback('units/coil.ini', [
       { line: 3, message: '血量超出推荐范围', severity: 'warning', suggestion: '调低 maxHp' },
       { line: 8, message: '缺少 name', severity: 'error', suggestion: '' },
     ])
@@ -142,16 +142,37 @@ describe('lintItemsToFeedback（M26-3 自纠反馈格式化）', () => {
     expect(msg).toContain('applyDiff')
   })
 
+  it('无定位的汇总仍归属到文件，不伪造第 0 行', () => {
+    const msg = lintItemsToFeedback('units/coil.ini', [
+      { line: 0, message: '其余 5 条问题未列出', severity: 'warning', suggestion: '' },
+    ])
+    expect(msg).toContain('"units/coil.ini"')
+    expect(msg).toContain('其余 5 条问题未列出')
+    expect(msg).not.toContain('第0行')
+  })
+
   it('超过 30 条时截断并标注剩余数量', () => {
     const items = Array.from({ length: 40 }, (_, i) => ({ line: i + 1, message: `问题${i}`, severity: 'warning' as const, suggestion: '' }))
-    const msg = lintItemsToFeedback(items)
+    const msg = lintItemsToFeedback('units/coil.ini', items)
     expect(msg).toContain('其余 10 条未列出')
     expect(msg.match(/第\d+行/g)?.length).toBe(30)
   })
 
   it('空清单：只有头尾指令（不报错）', () => {
-    const msg = lintItemsToFeedback([])
+    const msg = lintItemsToFeedback('units/coil.ini', [])
     expect(msg).toContain('自动质检反馈')
     expect(msg).toContain('writeFile')
+  })
+
+  it('在没有 Node Buffer 的渲染环境中仍能格式化反馈', () => {
+    vi.stubGlobal('Buffer', undefined)
+    try {
+      const msg = lintItemsToFeedback('units/coil.ini', [
+        { line: 3, message: '血量不符合推荐范围', severity: 'warning', suggestion: '调低 maxHp' },
+      ])
+      expect(msg).toContain('第3行：血量不符合推荐范围')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

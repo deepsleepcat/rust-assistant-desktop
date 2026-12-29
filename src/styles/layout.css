@@ -64,7 +64,7 @@
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 999px; corner-shape: round;
+  border-radius: 999px;
   background: var(--surface-0);
   color: var(--text-secondary);
   font: 12px var(--font-ui);
@@ -127,14 +127,14 @@
 .surface-nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .surface-nav-item:focus-visible { box-shadow: var(--focus-ring); }
 
-.wb-left-inner, .wb-right-inner {
+.wb-left-inner {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-rows: var(--row-a, 30%) var(--splitter-hit, 8px) minmax(0, 1fr);
 }
-.wb-left-inner[data-a="collapsed"], .wb-right-inner[data-a="collapsed"] { --row-a: 0px; }
-.wb-left-inner[data-a="collapsed"] > :first-child, .wb-right-inner[data-a="collapsed"] > :first-child {
+.wb-left-inner[data-a="collapsed"] { --row-a: 0px; }
+.wb-left-inner[data-a="collapsed"] > :first-child {
   visibility: hidden; pointer-events: none;
 }
 

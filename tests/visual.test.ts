@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { EditorState } from '@codemirror/state'
 import { colorToRgba, findColors, parseColor } from '../src/features/editor/colorDecorations'
+import { rustSectionFoldService } from '../src/features/editor/sectionFolding'
 import { scanSections, sectionAtLine, sectionFoldRanges } from '../src/features/editor/outline'
 import { isPreviewableImage } from '../src/utils/paths'
 
@@ -46,6 +48,21 @@ describe('Section 大纲与折叠', () => {
     expect(ranges).toHaveLength(2)
     expect(ranges[0].from).toBeGreaterThan(0)
     expect(ranges[0].to).toBeLessThan(ranges[1].from)
+  })
+  it.each(['', '\n'])('折叠正文时保留下一节标题前的换行（额外空行 %j）', (blankLine) => {
+    const source = `[core]\nname: x\n${blankLine}[attack]\nrange: 100`
+    const state = EditorState.create({ doc: source })
+    const range = rustSectionFoldService(state, 0)
+    expect(range && `${source.slice(0, range.from)}…${source.slice(range.to)}`).toBe('[core]…\n[attack]\nrange: 100')
+  })
+  it('最后一节折叠到文件末尾，不遗漏末尾没有换行的字符', () => {
+    const state = EditorState.create({ doc: '[attack]\nrange: 100' })
+    expect(rustSectionFoldService(state, 0)).toEqual({ from: state.doc.line(1).to, to: state.doc.length })
+    expect(rustSectionFoldService(state, state.doc.line(2).from)).toBeNull()
+  })
+  it.each(['[core]', '[core]\n', '[core]\n[attack]'])('没有节正文时不生成空折叠范围（%j）', (doc) => {
+    const state = EditorState.create({ doc })
+    expect(rustSectionFoldService(state, 0)).toBeNull()
   })
 })
 

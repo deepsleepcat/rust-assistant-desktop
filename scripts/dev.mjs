@@ -15,6 +15,7 @@ const viteBin = path.join(path.dirname(vitePackage), 'bin', 'vite.js')
 const electronBin = require.resolve('electron/cli.js')
 const port = 5173
 const bundledDev = process.argv.includes('--experimentalBundle')
+const communityEndpoint = 'https://xn--gmqtc392bzw0a.xn--6qq986b3xl'
 // 与 vite.config server.host 对齐：显式 IPv4 环回（本机 localhost 解析优先 ::1）。
 const devUrl = `http://127.0.0.1:${port}`
 
@@ -45,7 +46,7 @@ async function waitForServer(url, timeoutMs = 45000) {
 const viteArgs = bundledDev ? [viteBin, '--experimentalBundle'] : [viteBin]
 const vite = spawn(process.execPath, viteArgs, {
   stdio: 'inherit',
-  env: { ...process.env, VITE_COMMUNITY_ENDPOINT: 'http://localhost:3000' },
+  env: { ...process.env, VITE_COMMUNITY_ENDPOINT: communityEndpoint },
 })
 vite.on('exit', (code) => {
   process.exit(code ?? 0)
@@ -68,8 +69,8 @@ waitForServer(devUrl)
       env: {
         ...process.env,
         VITE_DEV_SERVER_URL: devUrl,
-        VITE_COMMUNITY_ENDPOINT: 'http://localhost:3000',
-        OHMYTX_COMMUNITY_ORIGIN: 'http://localhost:3000',
+        VITE_COMMUNITY_ENDPOINT: communityEndpoint,
+        OHMYTX_COMMUNITY_ORIGIN: communityEndpoint,
       },
     })
     electron.on('exit', () => {

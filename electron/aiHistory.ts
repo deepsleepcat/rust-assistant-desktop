@@ -12,6 +12,7 @@
 import fs from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { normalizePath } from './paths'
+import { normalizeProjectPathSpelling } from '../src/utils/projectPath'
 import type { AiHistoryMeta } from '../src/types/ai'
 
 export interface AiHistoryEntry {
@@ -52,18 +53,24 @@ export interface AiHistory {
 
 type RootMap = Record<string, Record<string, AiHistoryEntry[]>>
 
-/**
- * 键归一化：rootPath 走 normalizePath（与全部安全边界同款：小写 + 分隔符统一）；
- * relPath 统一正斜杠并剥掉前导斜杠与 ./ 前缀——AI 可能用 units/a.txt / units\a.txt /
- * ./units/a.txt / /units/a.txt 多种写法（resolveInside 同样剥前导斜杠），不归一化会
- * 导致同一文件的历史链分裂（撤销「版本不存在」）。
- */
 function normalizeRootKey(rootPath: string): string {
   return normalizePath(rootPath)
 }
 
-function normalizeRelKey(relPath: string): string {
-  return relPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
+const normalizeRelKey = normalizeProjectPathSpelling
+
+/** 合并旧版分裂的路径键，不改快照 ID 或已显示的路径。 */
+function mergeLegacyPathKeys(stored: RootMap): RootMap {
+  return Object.fromEntries(Object.entries(stored).map(([root, files]) => {
+    const merged: RootMap[string] = Object.create(null)
+    for (const [rel, list] of Object.entries(files)) {
+      if (!Array.isArray(list)) continue
+      const key = normalizeRelKey(rel)
+      const previous = merged[key]
+      merged[key] = previous ? [...previous, ...list].sort((a, b) => a.at - b.at) : list
+    }
+    return [root, merged]
+  }))
 }
 
 export function createAiHistory(filePath: string, limits?: Partial<AiHistoryLimits>): AiHistory {
@@ -79,7 +86,7 @@ export function createAiHistory(filePath: string, limits?: Partial<AiHistoryLimi
       const raw = await fs.readFile(filePath, 'utf8')
       const parsed = JSON.parse(raw) as { entries?: RootMap }
       if (parsed && typeof parsed === 'object' && parsed.entries && typeof parsed.entries === 'object') {
-        entries = parsed.entries
+        entries = mergeLegacyPathKeys(parsed.entries)
       }
     } catch {
       entries = {}
@@ -168,7 +175,7 @@ export function createAiHistory(filePath: string, limits?: Partial<AiHistoryLimi
         content,
         size: content === null ? 0 : Buffer.byteLength(content, 'utf8'),
       }
-      const rootMap = (entries[normalizeRootKey(rootPath)] ??= {})
+      const rootMap = (entries[normalizeRootKey(rootPath)] ??= Object.create(null) as RootMap[string])
       const list = (rootMap[normalizeRelKey(relPath)] ??= [])
       list.push(entry)
       if (list.length > lim.perFile) list.splice(0, list.length - lim.perFile)

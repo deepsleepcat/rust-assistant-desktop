@@ -1,7 +1,7 @@
 /**
  * 工作区 store 的类型定义（M26：从 workspace.ts 拆出，供各 slice 与组合根共用，避免循环依赖）。
  */
-import type { AppSettings, Conversation, EditorTab, ProjectInfo, TreeNode } from '../types/domain'
+import type { AiContextReference, AiEditorReference, AiModCheckReference, AppSettings, Conversation, EditorTab, ProjectInfo, TreeNode } from '../types/domain'
 import type { DiffLine } from '../types/diff'
 import type { GamePreflightResult, ModCheckIssue, ModCreateInput, ModImportKind } from '../types/bridge'
 import type { AiLspApprovalServer } from '../types/ai'
@@ -41,6 +41,8 @@ export interface ConfirmRequest {
 export interface EditorPosition {
   line: number
   col: number
+  /** 只在位置由实际文本编辑器上报时设置，供 AI 区分活动标签。 */
+  tabId?: string
 }
 
 export interface WorkspaceStoreState {
@@ -52,6 +54,9 @@ export interface WorkspaceStoreState {
   conversations: Conversation[]
   lastActiveConversationByProject: Record<string, string | null>
   activeConversationId: string | null
+  /** 待发送引用按对话保留，不写入历史。 */
+  aiContextDrafts: Record<string, readonly AiContextReference[]>
+  aiComposerRequest: { conversationId: string } | null
   treeRoot: TreeNode | null
   treeError: string | null
   /** M7：收藏的文件/文件夹（快速跳转；归属项目，避免跨项目串显示） */
@@ -59,6 +64,8 @@ export interface WorkspaceStoreState {
   openTabs: EditorTab[]
   activeTabId: string | null
   editorPos: EditorPosition
+  /** 当前 CodeMirror 选区；只用于即时引用，不持久化。 */
+  editorSelection: { tabId: string; reference: AiEditorReference } | null
   settingsOpen: boolean
   /** 当前设置页签只属于本次界面会话，不写入本地设置。 */
   settingsTab: SettingsTab
@@ -103,6 +110,8 @@ export interface WorkspaceStoreState {
   toast: string | null
   /** 当前正在流式回复的对话（null 表示没有） */
   aiStreamingConversationId: string | null
+  /** 当前运行正在等待主进程确认停止；true 不代表已经完成清理 */
+  aiStopping: boolean
   /** 待审批的写文件请求 */
   pendingApproval: {
     id: string
@@ -200,13 +209,20 @@ export interface WorkspaceStoreActions {
   /** M7：收藏/取消收藏（文件或文件夹） */
   toggleBookmark(path: string, isDirectory: boolean): void
   isBookmarked(path: string): boolean
-  createConversation(): void
+  createConversation(): string | undefined
+  addAiContextDraft(conversationId: string, reference: AiContextReference): boolean
+  addAiActiveSectionDraft(conversationId: string): boolean
+  addAiToolFindingDraft(conversationId: string, toolEventId: string, index: number): boolean
+  removeAiContextDraft(conversationId: string, reference?: AiContextReference): void
+  askAiAboutEditorDiagnostic(tabId: string, reference: AiEditorReference): void
+  askAiAboutModCheck(projectId: string, reference: AiModCheckReference): boolean
   renameConversation(id: string, title: string): void
-  toggleArchiveConversation(id: string): void
-  deleteConversation(id: string): void
+  toggleArchiveConversation(id: string): boolean
+  deleteConversation(id: string): boolean
   selectConversation(id: string): void
   updateSettings(patch: Partial<AppSettings>): void
   setEditorPos(pos: EditorPosition): void
+  setEditorSelection(selection: WorkspaceStoreState['editorSelection']): void
   /** 打开文件并跳到指定行（质检清单「定位」按钮用） */
   jumpToFileLine(path: string, line: number): void
   /** 消费跳转请求（EditorPane 跳转成功后调用，防止切标签重挂载后陈旧跳转再次触发） */
@@ -265,8 +281,9 @@ export interface WorkspaceStoreActions {
   /** LOW-3b：应用关闭前同步落盘（取消防抖立即写入） */
   flushPersist(): Promise<void>
   dismissToast(): void
-  /** M4：向 AI 发送消息（流式） */
-  sendAiMessage(conversationId: string, text: string): Promise<void>
+  /** 接受并入历史后返回流式任务；未接受时返回 undefined，输入框应保留草稿。 */
+  sendAiMessage(conversationId: string, text: string, references?: AiContextReference | readonly AiContextReference[]): Promise<void> | undefined
+  stopAiMessage(conversationId: string): Promise<void>
   respondApproval(approved: boolean): Promise<void>
   respondLspApproval(approved: boolean): Promise<void>
   /** M5：模组工具 */

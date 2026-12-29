@@ -5,10 +5,9 @@
  * 注意：moveSpeed: 0 是官方合法语义（过渡/水下形态表示「该形态不可移动」），
  * 只有负数才报错。
  */
-import type { SemanticChecker, SemanticIssue } from './types'
-import { issue, keyValuesInSection, getIni, sectionEnName, toEnKey, toNumber } from './helpers'
-
-const SPEED_KEYS = new Set(['movespeed', 'moveaccelerationspeed', 'movedecelerationspeed'])
+import { checkLocalNumericRule } from '../rustDiagnosticsCore'
+import { getIni, sectionEnName, toEnKey } from './helpers'
+import type { SemanticChecker } from './types'
 
 export const checkPositiveMovementSpeed: SemanticChecker = {
   id: 'checkPositiveMovementSpeed',
@@ -16,22 +15,7 @@ export const checkPositiveMovementSpeed: SemanticChecker = {
   description: '[movement] 节 moveSpeed 必须 > 0，加/减速度必须 ≥ 0',
   defaultOn: true,
   check(content, ctx) {
-    const issues: SemanticIssue[] = []
-    const { sections } = getIni(ctx, content)
-    const zhToEn = ctx?.zhToEn
-    for (const sec of sections) {
-      if (sectionEnName(sec, zhToEn) !== 'movement') continue
-      for (const kv of keyValuesInSection(sec)) {
-        const key = toEnKey(kv.key, zhToEn).toLowerCase()
-        if (!SPEED_KEYS.has(key)) continue
-        const n = toNumber(kv.value)
-        if (n === null) {
-          issues.push(issue(kv.line, `「${kv.key}」的值「${kv.value}」不是数字`, `改成数字（如 moveSpeed: 1.0）`, 'checkPositiveMovementSpeed', 'error', kv.value))
-        } else if (n < 0) {
-          issues.push(issue(kv.line, `「${kv.key}」不能为负数，当前为 ${n}`, `改成 ≥ 0 的数值`, 'checkPositiveMovementSpeed', 'error', kv.value))
-        }
-      }
-    }
-    return issues
+    return checkLocalNumericRule('checkPositiveMovementSpeed', getIni(ctx, content).sections,
+      (section) => sectionEnName(section, ctx?.zhToEn), (key) => toEnKey(key, ctx?.zhToEn))
   },
 }

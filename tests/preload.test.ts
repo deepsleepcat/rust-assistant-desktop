@@ -89,6 +89,17 @@ describe('preload 桥契约', () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith('auth:logout')
   })
 
+  it('桌面登录仅移除业务错误的 Electron 通道前缀', async () => {
+    const auth = api().auth as { login: (username: string, password: string) => Promise<unknown> }
+    const message = '用户名或密码错误，或用户已被封禁'
+    mocks.invoke.mockRejectedValueOnce(new Error(`Error invoking remote method 'auth:login': CommunityAuthError: ${message}`))
+    await expect(auth.login('u', 'p')).rejects.toMatchObject({ message })
+
+    const unexpected = new Error("Error invoking remote method 'auth:login': Error: unavailable")
+    mocks.invoke.mockRejectedValueOnce(unexpected)
+    await expect(auth.login('u', 'p')).rejects.toBe(unexpected)
+  })
+
   it('项目/文件域方法映射到正确通道', async () => {
     const p = api().project as Record<string, (...a: unknown[]) => Promise<unknown>>
     await p.readDir('r', 'd', true)
@@ -111,12 +122,19 @@ describe('preload 桥契约', () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith('project:registerRoots', ['C:\\x'])
   })
 
-  it('AI 域方法映射到正确通道', async () => {
+  it('AI 域方法映射到正确通道，并透传运行和工具调用 ID', async () => {
     const ai = api().ai as Record<string, (...a: unknown[]) => Promise<unknown>>
-    await ai.stream({ messages: [] }, { provider: 'deepseek' }, 'root')
-    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:stream', { messages: [] }, { provider: 'deepseek' }, 'root')
-    await ai.approve({ id: 'x', approved: true })
-    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:approval:respond', { id: 'x', approved: true })
+    await ai.check()
+    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:check')
+    expect(ai).not.toHaveProperty('deepSeekKey')
+    await ai.stream({ messages: [], requestId: 'run-1' }, 'root')
+    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:stream', { messages: [], requestId: 'run-1' }, 'root')
+    await ai.approve({ id: 'x', approved: true, requestId: 'run-1' })
+    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:approval:respond', { id: 'x', approved: true, requestId: 'run-1' })
+    await ai.streamAbort('run-1')
+    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:stream:abort', 'run-1')
+    await ai.feedbackLint('lint', 'run-1', 'write-1')
+    expect(mocks.invoke).toHaveBeenLastCalledWith('ai:feedback', 'lint', 'run-1', 'write-1')
     await ai.historyRestore('r', 'units/a.ini', 'snap-1')
     expect(mocks.invoke).toHaveBeenLastCalledWith('ai:history:restore', 'r', 'units/a.ini', 'snap-1')
   })

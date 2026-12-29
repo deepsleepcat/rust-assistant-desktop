@@ -14,6 +14,7 @@ export function ReportModal({ onClose }: { onClose: () => void }) {
   const reportProgress = useWorkspaceStore((s) => s.modReportProgress)
   const generateModReport = useWorkspaceStore((s) => s.generateModReport)
   const exportModReport = useWorkspaceStore((s) => s.exportModReport)
+  const projectId = useWorkspaceStore((s) => s.activeProjectId)
   useEscapeHandler(onClose)
 
   // 打开弹窗后自动生成（幂等：busy 守卫；已生成不重复跑）
@@ -97,6 +98,13 @@ export function ReportModal({ onClose }: { onClose: () => void }) {
                           {it.message}
                         </div>
                         {it.suggestion && <div className="report-suggestion">建议：{it.suggestion}</div>}
+                        {projectId && it.file && <button type="button" className="btn" title="加入 AI 草稿，不会立即发送" onClick={() => {
+                          if (useWorkspaceStore.getState().askAiAboutModCheck(projectId, {
+                            kind: 'modCheck', source: '质量报告', severity: it.severity,
+                            message: it.message, ruleId: it.ruleId, suggestion: it.suggestion,
+                            locations: [{ path: it.file, ...(it.line > 0 ? { line: it.line } : {}) }],
+                          })) onClose()
+                        }}>问 AI</button>}
                       </div>
                     </li>
                   ))}

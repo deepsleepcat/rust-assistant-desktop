@@ -5,7 +5,7 @@
  * 展示在对话工具卡片里。
  *
  * 设计：lint 数据层（代码表/值类型/词典）只在渲染层加载过，质检也放在渲染层
- * （工具结束事件到达时触发）；lint 与撤销/历史完全独立——质检发现问题不影响撤销。
+ * （一批写入结束后触发）；lint 与撤销/历史完全独立——质检发现问题不影响撤销。
  * 性能：行号用单趟预计算的起始偏移表 O(1) 查（诊断可能数千条，逐条重扫是 O(n²)）；
  * 清单上限 200 条，其余折叠为一条汇总（UI 一次性渲染数万条会卡死）。
  */
@@ -186,16 +186,18 @@ export async function checkAiWrittenFile(
 /** M26-3 自纠闭环：质检清单 → 回传给 AI 的精简修正指令（纯函数，供测试）。
  * 只取前 30 条并按总长度预算截断（主进程 ai:feedback 有 8KB 硬上限，超限会抛参数错误
  * 导致修正静默丢失——预算留余量，极端长消息/建议也不超限）。 */
-export function lintItemsToFeedback(items: AiLintItem[]): string {
+export function lintItemsToFeedback(relPath: string, items: AiLintItem[]): string {
   const MAX_BYTES = 7 * 1024
-  const head = '（自动质检反馈）你刚才写入的文件存在以下问题，请直接修复后重新写入：\n'
+  const head = `（自动质检反馈）文件 ${JSON.stringify(relPath)} 的磁盘版本存在以下问题，请核对后修复：\n`
   const tail = '\n修复完成后用 writeFile（整文件）或 applyDiff（局部修改）重新写入修复后的内容。'
+  const encoder = new TextEncoder()
   const lines: string[] = []
-  let bytes = Buffer.byteLength(head, 'utf8') + Buffer.byteLength(tail, 'utf8')
+  let bytes = encoder.encode(head).byteLength + encoder.encode(tail).byteLength
   for (const it of items) {
     if (lines.length >= 30) break
-    const line = `- 第${it.line}行：${it.message}${it.suggestion ? `（建议：${it.suggestion}）` : ''}`
-    bytes += Buffer.byteLength(line, 'utf8') + 1
+    const location = it.line > 0 ? `第${it.line}行：` : ''
+    const line = `- ${location}${it.message}${it.suggestion ? `（建议：${it.suggestion}）` : ''}`
+    bytes += encoder.encode(line).byteLength + 1
     if (bytes > MAX_BYTES) break
     lines.push(line)
   }

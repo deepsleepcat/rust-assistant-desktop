@@ -24,8 +24,16 @@ export function StatusBar() {
   return (
     <footer className="statusbar" aria-label="应用状态">
       {isEditor && <>
-        <span className="sb-left" title={activePath}>
-          {activeTab?.name ?? project?.name ?? '未打开项目'}
+        <span className={`sb-left${project?.name && activeTab ? ' has-file' : ''}`} title={activePath}>
+          {project?.name && activeTab ? <>
+            <span className="sb-project-name">{project.name}</span>
+            <span className="sb-context-separator" aria-hidden="true">›</span>
+            <span className="sb-file-name">{activeTab.name}</span>
+          </> : (
+            <span className={activeTab ? 'sb-file-name' : 'sb-project-name'}>
+              {activeTab?.name ?? project?.name ?? '未打开项目'}
+            </span>
+          )}
         </span>
         {dirtyCount > 0 && <span className="sb-dirty">未保存 {dirtyCount}</span>}
         {saveStatus !== 'idle' && <span aria-live="polite">{saveStatus === 'saving' ? '自动保存中…' : saveStatus === 'saved' ? '已自动保存' : '保存失败或需处理外部改动'}</span>}

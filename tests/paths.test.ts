@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { basename, extname, isRustConfigFile, truncateMiddle } from '../src/utils/paths'
-import { isAbsolutePath, normalizeOpenPath } from '../src/utils/projectPath'
+import { isAbsolutePath, normalizeOpenPath, relativeProjectPath } from '../src/utils/projectPath'
 import { pathStartsWith, replacePathPrefix } from '../src/stores/slices/projectSlice'
 
 describe('路径工具', () => {
@@ -48,6 +48,12 @@ describe('openFile 路径归一化（单位库相对路径契约）', () => {
     expect(normalizeOpenPath('W:\\模组\\我的模组', 'W:\\模组\\我的模组\\units\\tank\\tank.ini')).toBe('W:\\模组\\我的模组\\units\\tank\\tank.ini')
     // 绝对路径原样放行（安全边界在 bridge 的 requireRealInsideRoot，不在这里二次拦截）
     expect(normalizeOpenPath('W:/模组', 'C:/evil.txt')).toBe('C:/evil.txt')
+  })
+
+  it('relativeProjectPath：把编辑器绝对路径转换为 AI 工具相对路径', () => {
+    expect(relativeProjectPath('W:\\模组\\我的模组', 'W:/模组/我的模组/units/tank/tank.ini')).toBe('units/tank/tank.ini')
+    expect(relativeProjectPath('W:/模组', 'w:/模组/units/tank.ini')).toBe('units/tank.ini')
+    expect(relativeProjectPath('W:/模组', 'W:/模组2/units/tank.ini')).toBeNull()
   })
 
   it('pathStartsWith：目录前缀匹配对分隔符/大小写不敏感（标签改名/删除用）', () => {

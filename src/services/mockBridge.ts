@@ -205,8 +205,13 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
   // M10：监听器集合每桥独立（模块级单例会跨测试/跨桥串扰：上个测试的流式事件
   // 会写进下一个测试的 store）
   const mockAiListeners = new Set<(event: import('../types/ai').AiStreamEvent) => void>()
+  type MockAiRun = {
+    requestId: string
+    cancelled: boolean
+    wake?: () => void
+  }
+  let mockAiRun: MockAiRun | null = null
   // 浏览器预览模式的 DeepSeek Key（仅内存，模拟主进程 safeStorage 保管）
-  let mockDeepSeekKey = ''
 
   // feat/git-visual-center：浏览器预览的有状态模拟 git 仓库（内存态）——
   // 让 Git 面板/弹窗在无 git 的预览环境也能走通 暂存→提交→分支 全流程。
@@ -619,47 +624,56 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
     configSet: async () => mockOk,
   },
   ai: {
-      check: async (settings) => {
-        if (settings.provider === 'deepseek') {
-          return mockDeepSeekKey
-            ? { ok: true, message: '连接成功（浏览器预览模式）' }
-            : { ok: false, message: '未配置 DeepSeek API Key，请在设置中填写' }
-        }
-        return { ok: false, message: '社区 AI 服务即将上线（内部预留）' }
-      },
-      deepSeekKey: {
-        save: async (key: string) => {
-          if (typeof key !== 'string' || !key.trim()) throw new Error('API Key 不能为空')
-          mockDeepSeekKey = key.trim()
-          return { ok: true }
-        },
-        status: async () => ({ configured: Boolean(mockDeepSeekKey) }),
-        clear: async () => {
-          mockDeepSeekKey = ''
-          return { ok: true }
-        },
-      },
-      info: async () => ({
-        providers: [
-          { type: 'deepseek', name: 'DeepSeek', description: '使用你自己的 DeepSeek API Key', configured: false, available: true, models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
-          { type: 'community', name: '社区后端', description: '我们提供的社区 AI 服务（即将上线）', configured: false, available: false, models: [] },
-        ],
-      }),
+      check: async () => ({ ok: false, message: '浏览器预览不连接社区 AI，请在桌面端测试' }),
       approve: async () => true,
-      streamAbort: async () => ({ aborted: true }),
+      streamAbort: async (requestId) => {
+        const run = mockAiRun
+        if (!run || (requestId && requestId !== run.requestId)) return { aborted: false }
+        // 重复停止请求只确认同一个运行，不能再次触发任何终态事件。
+        if (run.cancelled) return { aborted: true, requestId: run.requestId }
+        run.cancelled = true
+        run.wake?.()
+        run.wake = undefined
+        return { aborted: true, requestId: run.requestId }
+      },
       historyList: async () => [],
       historyRestore: async () => ({ ok: true }),
       feedbackLint: async () => true,
-      stream: async (_params, _settings, _projectRoot) => {
-        // 浏览器预览模式：模拟流式回复，便于界面联调
-        const reply = '这是浏览器预览模式的模拟回复。\n\n配置真实的 DeepSeek API Key 后，这里会显示真实的 AI 回复。\n\n你可以：\n1. 在设置 → AI 中填写 API Key\n2. 然后问任何铁锈战争模组问题'
+      stream: async (params, _projectRoot) => {
+        // 浏览器预览模式：模拟流式回复，便于界面联调。
+        const requestId = params.requestId ?? `mock-ai-${Date.now()}-${Math.random().toString(36).slice(2)}`
+        const run: MockAiRun = { requestId, cancelled: false }
+        mockAiRun = run
+        const reply = '这是浏览器预览模式的模拟回复，未调用社区模型。'
         const chars = [...reply]
-        for (let i = 0; i < chars.length; i += 3) {
-          mockAiListeners.forEach((listener) => listener({ type: 'delta', text: chars.slice(i, i + 3).join('') }))
-          await new Promise((r) => setTimeout(r, 20))
+        try {
+          for (let i = 0; i < chars.length; i += 3) {
+            if (run.cancelled) return { requestId, outcome: 'stopped' as const }
+            mockAiListeners.forEach((listener) => listener({
+              type: 'delta',
+              text: chars.slice(i, i + 3).join(''),
+              requestId,
+            }))
+            await new Promise<void>((resolve) => {
+              const timer = setTimeout(() => {
+                if (run.wake === wake) run.wake = undefined
+                resolve()
+              }, 20)
+              const wake = () => {
+                clearTimeout(timer)
+                resolve()
+              }
+              run.wake = wake
+              if (run.cancelled) wake()
+            })
+          }
+          if (run.cancelled) return { requestId, outcome: 'stopped' as const }
+          mockAiListeners.forEach((listener) => listener({ type: 'done', fullText: reply, requestId }))
+          return { requestId, outcome: 'completed' as const }
+        } finally {
+          if (mockAiRun === run) mockAiRun = null
+          run.wake = undefined
         }
-        mockAiListeners.forEach((listener) => listener({ type: 'done', fullText: reply }))
-        return 'ai:stream'
       },
       onAiEvent: (callback) => {
         mockAiListeners.add(callback)

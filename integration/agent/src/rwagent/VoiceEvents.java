@@ -1,5 +1,13 @@
 package rwagent;
 
+import com.corrodinggames.rts.game.n;
+import com.corrodinggames.rts.game.units.am;
+import com.corrodinggames.rts.game.units.ao;
+import com.corrodinggames.rts.game.units.ap;
+import com.corrodinggames.rts.game.units.ar;
+import com.corrodinggames.rts.game.units.as;
+import com.corrodinggames.rts.game.units.y;
+import com.corrodinggames.rts.gameFramework.w;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -11,25 +19,41 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 
-/**
- * Passive per-frame event sampler for the voice adviser. All game objects are
- * inspected only on the game thread. The TCP thread only drains event records.
- *
- * Enemy damage alerts use the game's last-damage frame and attacker, and apply
- * one global cooldown so repeated hits do not produce frequent voice alerts.
- */
+/** Passive sampler: game objects never cross from the game thread to TCP. */
 final class VoiceEvents {
-    private static final int MAX_PENDING = 512;
-    private static final int ENEMY_DAMAGE_COOLDOWN_MS = 10_000;
-    private static final ArrayBlockingQueue<String> EVENTS = new ArrayBlockingQueue<String>(MAX_PENDING);
-    private static final AtomicLong NEXT_SEQ = new AtomicLong(0L);
+    private static final int ALL_ALERTS = (1 << Kind.values().length) - 1;
+    private static final int LEGACY_ALERTS = 15;
+    private static final int RECENT_ENEMY_DAMAGE_MS = 5_000;
+    private static final Pattern UNIT_KEY = Pattern.compile("[A-Za-z0-9_-]+");
+    private static final ArrayBlockingQueue<Event> EVENTS = new ArrayBlockingQueue<>(512);
+    private static final AtomicLong NEXT_SEQ = new AtomicLong();
     private static volatile long lastPlayerPoll;
-    private static volatile int alertMask = 15;
+    private static volatile int alertMask = ALL_ALERTS;
 
-    static String pollPlayer() {
+    private enum Kind {
+        enemy_spotted, enemy_damage, construction_complete, unit_produced,
+        unit_destroyed, enemy_destroyed;
+        int bit() { return 1 << ordinal(); }
+    }
+
+    private static final class Event {
+        final Kind kind;
+        final String legacy;
+        final String extended;
+
+        Event(Kind kind, long id, int team, int attacker, int time, String key, String category) {
+            this.kind = kind;
+            legacy = NEXT_SEQ.incrementAndGet() + "\t" + kind + "\t" + id + "\t" + team + "\t" + attacker + "\t" + time;
+            // Keep the ninth column reserved for compatibility with older players.
+            extended = legacy + "\t" + key + "\t" + category + "\t0";
+        }
+    }
+
+    static String pollPlayer(boolean extended) {
         lastPlayerPoll = System.nanoTime();
-        return "mask " + alertMask + "\n" + drain();
+        return "mask " + (alertMask & (extended ? ALL_ALERTS : LEGACY_ALERTS)) + "\n" + drain(extended);
     }
 
     static boolean playerActive() {
@@ -37,385 +61,343 @@ final class VoiceEvents {
         return last != 0 && System.nanoTime() - last < 10_000_000_000L;
     }
 
-    static int alertMask() {
-        return alertMask;
-    }
+    static int alertMask() { return alertMask; }
 
     static void toggleAlert(int index) {
-        alertMask ^= 1 << index;
+        if (index >= 0 && index < Kind.values().length) alertMask ^= 1 << index;
     }
 
-    // State below is game-thread-only.
-    private static boolean initialized;
-    private static int lastFrame = -1;
-    private static Object lastTeam;
-    private static String lastMap;
-    private static final Map<Long, Float> BUILD_PROGRESS = new HashMap<Long, Float>();
-    private static final Set<Long> SEEN_UNIT_IDS = new HashSet<Long>();
-    private static final Set<Long> DISCOVERED_ENEMY_IDS = new HashSet<Long>();
-    private static final Map<Long, Integer> DAMAGE_FRAMES = new HashMap<Long, Integer>();
-    private static long lastEnemyDamageAlertFrame = Long.MIN_VALUE;
-    private static final Map<Long, Map<com.corrodinggames.rts.game.units.as, Integer>> FACTORY_QUEUES =
-            new HashMap<Long, Map<com.corrodinggames.rts.game.units.as, Integer>>();
-    private static final Map<Long, IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch>>
-            PRODUCTION_BATCHES = new HashMap<Long,
-                    IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch>>();
+    static String drain(boolean extended) {
+        StringBuilder result = new StringBuilder();
+        Event event;
+        while ((event = EVENTS.poll()) != null) {
+            if (extended) result.append(event.extended).append('\n');
+            else if ((event.kind.bit() & LEGACY_ALERTS) != 0) result.append(event.legacy).append('\n');
+        }
+        return result.toString();
+    }
 
-    private static final class ProductionBatch {
-        int completed;
-        long lastUnitId;
+    // State below is game-thread-only. Keep live references for one observation so
+    // a confirmed death is still observable when the engine removes the corpse.
+    private static n lastTeam;
+    private static Object lastMap;
+    private static int lastTime;
+    private static int lastTick;
+    private static Map<Long, Seen> ownBefore = new HashMap<>();
+    private static Map<Long, Seen> foesBefore = new HashMap<>();
+    private static final Set<Long> DISCOVERED = new HashSet<>();
+    private static final AttackWaves WAVES = new AttackWaves();
+    private static final FactoryQueue FACTORY_QUEUE = FactoryQueue.resolve();
+
+    private static final class Seen {
+        final y unit;
+        final as type;
+        final boolean building;
+        final float progress;
+        final int damageAt;
+        final Set<as> queue;
+        final Shot[] shots;
+
+        Seen(y unit, boolean own) {
+            this.unit = unit;
+            type = unit.r();
+            building = unit.bI();
+            progress = unit.cm;
+            damageAt = unit.bs;
+            queue = own && FACTORY_QUEUE != null ? FACTORY_QUEUE.read(unit) : null;
+            shots = !own && unit.cL != null ? new Shot[unit.cL.length] : null;
+        }
+
+        String key() { return unitKey(type); }
+
+        String category() {
+            String nativeName = type instanceof ar ? type.v() : "";
+            boolean experimental = unit.dd() || "experimentalLandFactory".equals(nativeName);
+            if (building) return experimental ? "experimental_building" : "building";
+            return movementCategory(unit.h(), experimental, "amphibiousJet".equals(nativeName));
+        }
+    }
+
+    static String unitKey(as type) {
+        if (!(type instanceof ar) && !(type instanceof com.corrodinggames.rts.game.units.custom.l
+                && ((com.corrodinggames.rts.game.units.custom.l) type).J == null)) return "-";
+        String key = type.v();
+        if (key != null && key.startsWith("[core] ")) key = key.substring(7);
+        return key != null && !key.equals("-") && UNIT_KEY.matcher(key).matches() ? key : "-";
+    }
+
+    static String movementCategory(ao movement, boolean experimental, boolean amphibiousJet) {
+        String domain = "other";
+        if (amphibiousJet) domain = "amphibious";
+        else if (movement != null) {
+            // Steam preserves enum names at runtime, but obfuscates Java field names.
+            switch (movement.name()) {
+                case "LAND": case "OVER_CLIFF": domain = "land"; break;
+                case "BUILDING": domain = "building"; break;
+                case "AIR": domain = "air"; break;
+                case "WATER": domain = "sea"; break;
+                case "HOVER": case "OVER_CLIFF_WATER": domain = "amphibious"; break;
+                default: break;
+            }
+        }
+        return experimental ? (domain.equals("other") ? "experimental" : "experimental_" + domain) : domain;
+    }
+
+    private static final class Shot {
+        final am target;
+        final boolean parity;
+        final float cooldown;
+        final boolean confirmed;
+
+        Shot(ap gun, Shot previous) {
+            target = gun.j;
+            parity = gun.m;
+            cooldown = gun.e;
+            // Positive cooldown alone is not evidence; other engine paths set it too.
+            // A firing edge flips parity. Keep that evidence for the same target
+            // while its firing cooldown winds down, not just for the edge frame.
+            confirmed = previous != null && (previous.parity != parity
+                    || (previous.confirmed && previous.target == target && cooldown > 0));
+        }
     }
 
     private VoiceEvents() {}
 
-    /** Called on the game thread before the snapshot-request fast path. */
     static void observe() {
         try {
             com.corrodinggames.rts.gameFramework.l engine = com.corrodinggames.rts.gameFramework.l.B();
-            if (engine == null || engine.bs == null) {
-                reset();
+            if (engine == null || !engine.bG || engine.bs == null || engine.bs.k < 0 || engine.bL == null) {
+                if (lastTeam != null) reset();
                 return;
             }
-            int frame = engine.by;
-            Object team = engine.bs;
-            String map = engine.dl == null ? "" : engine.dl;
-            if (initialized && (frame < lastFrame || team != lastTeam || !map.equals(lastMap))) {
-                reset();
-            }
+            int time = engine.by;
+            int tick = engine.bx;
+            n team = engine.bs;
+            if (team != lastTeam || engine.bL != lastMap || (time < lastTime && tick < lastTick)) reset();
+            if (lastTeam != null && (tick <= lastTick || time < lastTime)) return;
+            boolean seed = lastTeam == null;
 
-            List<?> objects = com.corrodinggames.rts.gameFramework.w.er;
-            ArrayList<com.corrodinggames.rts.game.units.y> ownBuildings =
-                    new ArrayList<com.corrodinggames.rts.game.units.y>();
-            ArrayList<com.corrodinggames.rts.game.units.y> ownUnits =
-                    new ArrayList<com.corrodinggames.rts.game.units.y>();
-            ArrayList<com.corrodinggames.rts.game.units.y> visibleEnemies =
-                    new ArrayList<com.corrodinggames.rts.game.units.y>();
-            AgentV17.FoeVisibility foeVisibility = AgentV17.foeVisibility(engine.bs);
-            HashMap<Long, Map<com.corrodinggames.rts.game.units.as, Integer>> queuesNow =
-                    new HashMap<Long, Map<com.corrodinggames.rts.game.units.as, Integer>>();
-
+            AgentV17.FoeVisibility visibility = AgentV17.voiceFoeVisibility(team);
+            Map<Long, Seen> own = new HashMap<>();
+            Map<Long, Seen> foes = new HashMap<>();
+            List<?> objects = w.er;
             for (int i = 0; i < objects.size(); i++) {
                 Object object = objects.get(i);
-                if (!(object instanceof com.corrodinggames.rts.game.units.y)) continue;
-                com.corrodinggames.rts.game.units.y unit = (com.corrodinggames.rts.game.units.y) object;
-                if (unit.bV) continue;
-                if (unit.bX == engine.bs) {
-                    ownUnits.add(unit);
-                    if (isBuilding(unit)) ownBuildings.add(unit);
-                    if (isFactory(unit)) {
-                        Map<com.corrodinggames.rts.game.units.as, Integer> queue = readQueue(unit);
-                        if (queue != null) queuesNow.put(Long.valueOf(unit.eh), queue);
-                    }
-                } else if (foeVisibility != null && foeVisibility.isVisible(unit)) {
-                    visibleEnemies.add(unit);
+                if (!(object instanceof y)) continue;
+                y unit = (y) object;
+                if (unit.bV || unit.ej) continue;
+                if (unit.bX == team) own.put(unit.eh, new Seen(unit, true));
+                else if (visibility != null && visibility.isVisible(unit)) foes.put(unit.eh, new Seen(unit, false));
+            }
+
+            if (!seed) {
+                observeConstruction(own, team, time);
+                observeProduction(own, team, time);
+                observeDeaths(team, time, visibility, foes);
+            }
+            for (Seen foe : foes.values()) {
+                if (DISCOVERED.add(foe.unit.eh) && !seed) {
+                    emit(Kind.enemy_spotted, foe, team.k, -1, time);
                 }
             }
+            Map<Long, Damage> hits = seed ? java.util.Collections.emptyMap() : observeDamage(own, team, time, foes);
+            observeEngagements(tick, time, team, foes, hits);
 
-            if (!initialized) {
-                seed(ownBuildings, ownUnits, visibleEnemies, queuesNow);
-                lastFrame = frame;
-                lastTeam = team;
-                lastMap = map;
-                initialized = true;
-                return;
-            }
-
-            observeConstruction(ownBuildings, frame, engine.bs.k);
-            observeProduction(ownUnits, queuesNow, frame, engine.bs.k);
-            observeEnemySpotted(visibleEnemies, frame, engine.bs.k);
-            observeEnemyDamage(ownUnits, frame, engine.bs);
-            lastFrame = frame;
+            ownBefore = own;
+            foesBefore = foes;
             lastTeam = team;
-            lastMap = map;
+            lastMap = engine.bL;
+            lastTime = time;
+            lastTick = tick;
         } catch (Throwable ignored) {
-            // A passive observer must never interrupt the game's update loop.
+            // Never interrupt the engine from a passive adviser callback.
         }
     }
 
-    private static void seed(List<com.corrodinggames.rts.game.units.y> buildings,
-                             List<com.corrodinggames.rts.game.units.y> units,
-                             List<com.corrodinggames.rts.game.units.y> visibleEnemies,
-                             Map<Long, Map<com.corrodinggames.rts.game.units.as, Integer>> queues) {
-        BUILD_PROGRESS.clear();
-        SEEN_UNIT_IDS.clear();
-        DISCOVERED_ENEMY_IDS.clear();
-        FACTORY_QUEUES.clear();
-        PRODUCTION_BATCHES.clear();
-        for (com.corrodinggames.rts.game.units.y building : buildings) {
-            float progress = building.cm;
-            if (finite(progress)) BUILD_PROGRESS.put(Long.valueOf(building.eh), Float.valueOf(progress));
-        }
-        for (com.corrodinggames.rts.game.units.y unit : units) {
-            SEEN_UNIT_IDS.add(Long.valueOf(unit.eh));
-            DAMAGE_FRAMES.put(Long.valueOf(unit.eh), Integer.valueOf(unit.bs));
-        }
-        for (com.corrodinggames.rts.game.units.y enemy : visibleEnemies) {
-            DISCOVERED_ENEMY_IDS.add(Long.valueOf(enemy.eh));
-        }
-        FACTORY_QUEUES.putAll(queues);
-        for (Map.Entry<Long, Map<com.corrodinggames.rts.game.units.as, Integer>> factory : queues.entrySet()) {
-            IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch> batches =
-                    new IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch>();
-            for (Map.Entry<com.corrodinggames.rts.game.units.as, Integer> item : factory.getValue().entrySet()) {
-                if (item.getValue().intValue() > 0) batches.put(item.getKey(), new ProductionBatch());
-            }
-            if (!batches.isEmpty()) PRODUCTION_BATCHES.put(factory.getKey(), batches);
-        }
-    }
-
-    private static void observeConstruction(List<com.corrodinggames.rts.game.units.y> buildings,
-                                            int frame, int teamId) {
-        HashMap<Long, Float> current = new HashMap<Long, Float>();
-        for (com.corrodinggames.rts.game.units.y building : buildings) {
-            long id = building.eh;
-            float progress = building.cm;
-            if (!finite(progress)) continue;
-            Long key = Long.valueOf(id);
-            Float previous = BUILD_PROGRESS.get(key);
-            if (previous != null && previous.floatValue() < 1.0f && progress >= 1.0f) {
-                emit("construction_complete", id, teamId, -1, frame);
-            }
-            current.put(key, Float.valueOf(progress));
-        }
-        BUILD_PROGRESS.clear();
-        BUILD_PROGRESS.putAll(current);
-    }
-
-    private static void observeProduction(
-            List<com.corrodinggames.rts.game.units.y> units,
-            Map<Long, Map<com.corrodinggames.rts.game.units.as, Integer>> queuesNow,
-            int frame, int teamId) {
-        HashMap<Long, IdentityHashMap<com.corrodinggames.rts.game.units.as,
-                ArrayList<com.corrodinggames.rts.game.units.y>>> newByFactoryAndType = new HashMap<Long,
-                IdentityHashMap<com.corrodinggames.rts.game.units.as,
-                        ArrayList<com.corrodinggames.rts.game.units.y>>>();
-        for (com.corrodinggames.rts.game.units.y unit : units) {
-            Long id = Long.valueOf(unit.eh);
-            if (!SEEN_UNIT_IDS.add(id) || isBuilding(unit)) continue;
-            com.corrodinggames.rts.game.units.am producer = unit.bu;
-            if (!(producer instanceof com.corrodinggames.rts.game.units.y)
-                    || !isFactory((com.corrodinggames.rts.game.units.y) producer)) continue;
-            com.corrodinggames.rts.game.units.as type = null;
-            try { type = unit.r(); } catch (Throwable ignored) {}
-            if (type == null) continue;
-
-            Long factoryId = Long.valueOf(producer.eh);
-            IdentityHashMap<com.corrodinggames.rts.game.units.as,
-                    ArrayList<com.corrodinggames.rts.game.units.y>> byType = newByFactoryAndType.get(factoryId);
-            if (byType == null) {
-                byType = new IdentityHashMap<com.corrodinggames.rts.game.units.as,
-                        ArrayList<com.corrodinggames.rts.game.units.y>>();
-                newByFactoryAndType.put(factoryId, byType);
-            }
-            ArrayList<com.corrodinggames.rts.game.units.y> made = byType.get(type);
-            if (made == null) {
-                made = new ArrayList<com.corrodinggames.rts.game.units.y>();
-                byType.put(type, made);
-            }
-            made.add(unit);
-        }
-
-        HashSet<Long> factoryIds = new HashSet<Long>();
-        factoryIds.addAll(FACTORY_QUEUES.keySet());
-        factoryIds.addAll(queuesNow.keySet());
-        factoryIds.addAll(newByFactoryAndType.keySet());
-        for (Long factoryId : factoryIds) {
-            Map<com.corrodinggames.rts.game.units.as, Integer> before = FACTORY_QUEUES.get(factoryId);
-            Map<com.corrodinggames.rts.game.units.as, Integer> after = queuesNow.get(factoryId);
-            if (after == null) {
-                PRODUCTION_BATCHES.remove(factoryId);
-                continue;
-            }
-            IdentityHashMap<com.corrodinggames.rts.game.units.as,
-                    ArrayList<com.corrodinggames.rts.game.units.y>> madeByType =
-                    newByFactoryAndType.get(factoryId);
-            IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch> batches =
-                    PRODUCTION_BATCHES.get(factoryId);
-            IdentityHashMap<com.corrodinggames.rts.game.units.as, Boolean> types =
-                    new IdentityHashMap<com.corrodinggames.rts.game.units.as, Boolean>();
-            if (before != null) for (com.corrodinggames.rts.game.units.as type : before.keySet()) types.put(type, Boolean.TRUE);
-            for (com.corrodinggames.rts.game.units.as type : after.keySet()) types.put(type, Boolean.TRUE);
-            if (madeByType != null) for (com.corrodinggames.rts.game.units.as type : madeByType.keySet()) types.put(type, Boolean.TRUE);
-
-            for (com.corrodinggames.rts.game.units.as type : types.keySet()) {
-                Integer beforeValue = before == null ? null : before.get(type);
-                Integer afterValue = after.get(type);
-                int beforeCount = beforeValue == null ? 0 : beforeValue.intValue();
-                int afterCount = afterValue == null ? 0 : afterValue.intValue();
-                if (batches == null && (beforeCount > 0 || afterCount > 0)) {
-                    batches = new IdentityHashMap<com.corrodinggames.rts.game.units.as, ProductionBatch>();
-                    PRODUCTION_BATCHES.put(factoryId, batches);
-                }
-
-                ProductionBatch batch = batches == null ? null : batches.get(type);
-                if (batch == null && (beforeCount > 0 || afterCount > 0)) {
-                    batch = new ProductionBatch();
-                    batches.put(type, batch);
-                }
-                ArrayList<com.corrodinggames.rts.game.units.y> made =
-                        madeByType == null ? null : madeByType.get(type);
-                if (batch != null && made != null) {
-                    batch.completed += made.size();
-                    batch.lastUnitId = made.get(made.size() - 1).eh;
-                }
-                if (afterCount == 0 && batch != null) {
-                    if (batch.completed > 0) {
-                        emit("unit_produced", batch.lastUnitId, teamId, -1, frame);
-                    }
-                    batches.remove(type);
-                }
-            }
-            if (batches != null && batches.isEmpty()) PRODUCTION_BATCHES.remove(factoryId);
-        }
-        FACTORY_QUEUES.clear();
-        FACTORY_QUEUES.putAll(queuesNow);
-    }
-
-    private static void observeEnemySpotted(List<com.corrodinggames.rts.game.units.y> enemies,
-                                            int frame, int teamId) {
-        for (com.corrodinggames.rts.game.units.y enemy : enemies) {
-            long id = enemy.eh;
-            if (DISCOVERED_ENEMY_IDS.add(Long.valueOf(id))) {
-                emit("enemy_spotted", id, teamId, -1, frame);
+    private static void observeConstruction(Map<Long, Seen> own, n team, int time) {
+        for (Seen current : own.values()) {
+            if (!current.building || current.progress < 1 || !Float.isFinite(current.progress)) continue;
+            Seen before = ownBefore.get(current.unit.eh);
+            if (before != null && before.unit == current.unit && before.progress < 1) {
+                emit(Kind.construction_complete, current, team.k, -1, time);
             }
         }
     }
 
-    private static void observeEnemyDamage(List<com.corrodinggames.rts.game.units.y> units,
-                                           int frame, com.corrodinggames.rts.game.n ownTeam) {
-        HashSet<Long> currentIds = new HashSet<Long>();
-        for (com.corrodinggames.rts.game.units.y unit : units) {
-            Long id = Long.valueOf(unit.eh);
-            currentIds.add(id);
-            Integer previousFrame = DAMAGE_FRAMES.put(id, Integer.valueOf(unit.bs));
-            if (previousFrame == null || previousFrame.intValue() == unit.bs) continue;
-
-            com.corrodinggames.rts.game.units.am attacker = unit.bt;
-            if (attacker == null || attacker.bX == null || !attacker.bX.c(ownTeam)) continue;
-            if (lastEnemyDamageAlertFrame != Long.MIN_VALUE
-                    && (long) frame - lastEnemyDamageAlertFrame < ENEMY_DAMAGE_COOLDOWN_MS) continue;
-
-            emit("enemy_damage", unit.eh, ownTeam.k, attacker.bX.k, frame);
-            lastEnemyDamageAlertFrame = frame;
-        }
-        DAMAGE_FRAMES.keySet().retainAll(currentIds);
-    }
-
-    /** Read current item plus queued items, counting the same queue item only once. */
-    private static Map<com.corrodinggames.rts.game.units.as, Integer> readQueue(
-            com.corrodinggames.rts.game.units.y factory) {
-        try {
-            Object queue = readNamedField(factory, "z");
-            if (queue == null) return null;
-            IdentityHashMap<Object, Boolean> seenItems = new IdentityHashMap<Object, Boolean>();
-            IdentityHashMap<com.corrodinggames.rts.game.units.as, Integer> counts =
-                    new IdentityHashMap<com.corrodinggames.rts.game.units.as, Integer>();
-            Object current = readNamedField(queue, "f");
-            addQueueItem(current, seenItems, counts);
-            Object pending = readNamedField(queue, "c");
-            if (pending != null) {
-                if (pending instanceof Iterable<?>) {
-                    for (Object item : (Iterable<?>) pending) addQueueItem(item, seenItems, counts);
-                } else {
-                    Method sizeMethod = pending.getClass().getMethod("size");
-                    Method getMethod = pending.getClass().getMethod("get", int.class);
-                    int size = ((Number) sizeMethod.invoke(pending)).intValue();
-                    for (int i = 0; i < size; i++) addQueueItem(getMethod.invoke(pending, Integer.valueOf(i)), seenItems, counts);
-                }
+    private static void observeProduction(Map<Long, Seen> own, n team, int time) {
+        if (FACTORY_QUEUE == null || (alertMask & Kind.unit_produced.bit()) == 0) return;
+        for (Seen unit : own.values()) {
+            if (ownBefore.containsKey(unit.unit.eh) || unit.type == null) continue;
+            am producer = unit.unit.bu;
+            if (producer == null || producer.bX != team) continue;
+            // A real product must identify its producer and match a production
+            // item. The last item can already be gone, or the factory destroyed.
+            if (matchesProduction(ownBefore.get(producer.eh), producer, unit.type)
+                    || matchesProduction(own.get(producer.eh), producer, unit.type)) {
+                emit(Kind.unit_produced, unit, team.k, -1, time);
             }
-            return counts;
-        } catch (Throwable ignored) {
-            return null;
         }
     }
 
-    private static void addQueueItem(Object item, IdentityHashMap<Object, Boolean> seenItems,
-                                     IdentityHashMap<com.corrodinggames.rts.game.units.as, Integer> counts) {
-        if (item == null || seenItems.put(item, Boolean.TRUE) != null) return;
-        try {
-            Object value = readNamedField(item, "g");
-            if (!(value instanceof com.corrodinggames.rts.game.units.as)) return;
-            com.corrodinggames.rts.game.units.as type = (com.corrodinggames.rts.game.units.as) value;
-            Object quantityValue = readNamedField(item, "a");
-            if (!(quantityValue instanceof Number)) return;
-            int quantity = ((Number) quantityValue).intValue();
-            if (quantity <= 0) return;
-            Integer count = counts.get(type);
-            counts.put(type, Integer.valueOf((count == null ? 0 : count.intValue()) + quantity));
-        } catch (Throwable ignored) {
-        }
+    private static boolean matchesProduction(Seen factory, am producer, as product) {
+        return factory != null && factory.unit == producer && factory.queue != null && factory.queue.contains(product);
     }
 
-    private static Object readNamedField(Object owner, String name) throws Exception {
-        for (Class<?> type = owner.getClass(); type != null; type = type.getSuperclass()) {
+    // On Steam, the interface and item are in a package whose name also
+    // denotes a class. javac cannot name both; cache the binary members once.
+    private static final class FactoryQueue {
+        final Class<?> factory;
+        final Method active;
+        final Method pending;
+        final Field isProduct;
+        final Field type;
+
+        private FactoryQueue(Class<?> factory, Class<?> item) throws ReflectiveOperationException {
+            this.factory = factory;
+            active = factory.getMethod("dw");
+            pending = factory.getMethod("dx");
+            isProduct = item.getField("f");
+            type = item.getField("g");
+        }
+
+        static FactoryQueue resolve() {
             try {
-                Field field = type.getDeclaredField(name);
-                field.setAccessible(true);
-                return field.get(owner);
-            } catch (NoSuchFieldException ignored) {
+                return new FactoryQueue(
+                        Class.forName("com.corrodinggames.rts.game.units.d.l", false, VoiceEvents.class.getClassLoader()),
+                        Class.forName("com.corrodinggames.rts.game.units.d.j", false, VoiceEvents.class.getClassLoader()));
+            } catch (ReflectiveOperationException | LinkageError e) {
+                System.err.println("[rw-agent17] Voice production unavailable: " + e);
+                return null;
             }
         }
-        throw new NoSuchFieldException(name);
-    }
 
-    private static boolean isBuilding(com.corrodinggames.rts.game.units.y unit) {
-        return hasClassInHierarchy(unit, "com.corrodinggames.rts.game.units.d.d");
-    }
-
-    private static boolean isFactory(com.corrodinggames.rts.game.units.y unit) {
-        return hasClassInHierarchy(unit, "com.corrodinggames.rts.game.units.d.i");
-    }
-
-    private static boolean hasClassInHierarchy(Object value, String name) {
-        for (Class<?> type = value.getClass(); type != null; type = type.getSuperclass()) {
-            if (name.equals(type.getName())) return true;
+        Set<as> read(y unit) {
+            if (!factory.isInstance(unit)) return null;
+            try {
+                List<?> queued = (List<?>) pending.invoke(unit);
+                Object current = active.invoke(unit);
+                if (current == null && (queued == null || queued.isEmpty())) return java.util.Collections.emptySet();
+                Set<as> products = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+                add(current, products);
+                if (queued != null) for (Object item : queued) if (item != current) add(item, products);
+                return products;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                return null;
+            }
         }
-        return false;
-    }
 
-    private static boolean finite(float value) {
-        return !Float.isNaN(value) && !Float.isInfinite(value);
-    }
-
-    private static void emit(String kind, long unitId, int teamId, int attackerTeamId, int frame) {
-        int bit;
-        switch (kind) {
-            case "enemy_spotted": bit = 1; break;
-            case "enemy_damage": bit = 2; break;
-            case "construction_complete": bit = 4; break;
-            case "unit_produced": bit = 8; break;
-            default: throw new IllegalArgumentException(kind);
+        void add(Object item, Set<as> products) throws IllegalAccessException {
+            if (item != null && isProduct.getBoolean(item) && type.get(item) instanceof as) products.add((as) type.get(item));
         }
-        if ((alertMask & bit) == 0) return;
-        long seq = NEXT_SEQ.incrementAndGet();
-        String row = seq + "\t" + kind + "\t" + unitId + "\t" + teamId + "\t"
-                + attackerTeamId + "\t" + frame;
-        if (!EVENTS.offer(row)) {
+    }
+
+    private static void observeDeaths(n team, int time, AgentV17.FoeVisibility visibility, Map<Long, Seen> foes) {
+        for (Seen before : ownBefore.values()) {
+            if (before.unit.bX == team && diedSinceLastSample(before.unit, time)) {
+                emit(Kind.unit_destroyed, before, team.k, visibleAttacker(before.unit.bt, foes), time);
+            }
+        }
+        if (visibility == null) return;
+        for (Seen before : foesBefore.values()) {
+            if (diedSinceLastSample(before.unit, time) && visibility.isVoiceObservable(before.unit)) {
+                emit(Kind.enemy_destroyed, before, before.unit.bX.k, -1, time);
+            }
+        }
+    }
+
+    private static boolean diedSinceLastSample(y unit, int time) {
+        return unit.bV && unit.bW >= lastTime && unit.bW <= time;
+    }
+
+    private static int visibleAttacker(am attacker, Map<Long, Seen> foes) {
+        Seen seen = attacker == null ? null : foes.get(attacker.eh);
+        return seen != null && seen.unit == attacker ? attacker.bX.k : -1;
+    }
+
+    private static final class Damage {
+        final Seen victim;
+        final int at;
+        final int sourceTeam;
+        final int visibleSourceTeam;
+
+        Damage(Seen victim, int at, int sourceTeam, int visibleSourceTeam) {
+            this.victim = victim;
+            this.at = at;
+            this.sourceTeam = sourceTeam;
+            this.visibleSourceTeam = visibleSourceTeam;
+        }
+    }
+
+    private static Map<Long, Damage> observeDamage(Map<Long, Seen> own, n team, int time, Map<Long, Seen> foes) {
+        Map<Long, Damage> hits = java.util.Collections.emptyMap();
+        for (Seen before : ownBefore.values()) {
+            y victim = before.unit;
+            if (victim.bX != team || (!own.containsKey(victim.eh) && !diedSinceLastSample(victim, time))) continue;
+            int at = victim.bs;
+            long age = (long) time - at;
+            if (at == before.damageAt || at < lastTime || age < 0 || age > RECENT_ENEMY_DAMAGE_MS) continue;
+            am attacker = victim.bt;
+            if (attacker == null || attacker.bX == null || !attacker.bX.c(team)) continue;
+            if (hits.isEmpty()) hits = new HashMap<>();
+            Damage previous = hits.get(attacker.eh);
+            if (previous == null || at < previous.at || (at == previous.at && victim.eh < previous.victim.unit.eh)) {
+                // The source ID/team are only for local correlation. Never expose an unseen source.
+                hits.put(attacker.eh, new Damage(before, at, attacker.bX.k, visibleAttacker(attacker, foes)));
+            }
+        }
+        return hits;
+    }
+
+    private static void observeEngagements(int tick, int time, n team, Map<Long, Seen> foes, Map<Long, Damage> hits) {
+        List<AttackWaves.Contact> contacts = new ArrayList<>(foes.size());
+        for (Seen foe : foes.values()) {
+            Seen previous = foesBefore.get(foe.unit.eh);
+            if (previous != null && previous.unit != foe.unit) previous = null;
+            boolean firing = false;
+            if (foe.shots != null) for (int i = 0; i < foe.shots.length; i++) {
+                ap gun = foe.unit.cL[i];
+                if (gun == null) continue;
+                Shot old = previous != null && previous.shots != null && i < previous.shots.length ? previous.shots[i] : null;
+                Shot shot = new Shot(gun, old);
+                foe.shots[i] = shot;
+                firing |= shot.confirmed && shot.target != null && shot.target.bX == team;
+            }
+            Damage hit = hits.get(foe.unit.eh);
+            contacts.add(new AttackWaves.Contact(foe.unit.eh, foe.unit.bX.k, true, firing,
+                    hit != null && hit.visibleSourceTeam >= 0));
+        }
+        for (Map.Entry<Long, Damage> entry : hits.entrySet()) {
+            Damage hit = entry.getValue();
+            if (hit.visibleSourceTeam < 0) {
+                contacts.add(new AttackWaves.Contact(entry.getKey(), hit.sourceTeam, false, false, true));
+            }
+        }
+        // Update the cohort before selecting its alert. Misses never use up the
+        // first hit, and a hit on the handoff frame belongs to the new episode.
+        for (AttackWaves.Contact contact : WAVES.update(tick, contacts)) {
+            Damage hit = hits.get(contact.id);
+            emit(Kind.enemy_damage, hit.victim, team.k, hit.visibleSourceTeam, time);
+        }
+    }
+
+    private static void emit(Kind kind, Seen unit, int team, int attacker, int time) {
+        if ((alertMask & kind.bit()) == 0) return;
+        Event event = new Event(kind, unit.unit.eh, team, attacker, time, unit.key(), unit.category());
+        if (!EVENTS.offer(event)) {
             EVENTS.poll();
-            EVENTS.offer(row);
+            EVENTS.offer(event);
         }
-    }
-
-    /** TCP-thread-safe drain; performs no game-object access. */
-    static String drain() {
-        StringBuilder result = new StringBuilder();
-        String event;
-        while ((event = EVENTS.poll()) != null) result.append(event).append('\n');
-        return result.toString();
     }
 
     private static void reset() {
-        initialized = false;
-        lastFrame = -1;
         lastTeam = null;
         lastMap = null;
-        BUILD_PROGRESS.clear();
-        SEEN_UNIT_IDS.clear();
-        DISCOVERED_ENEMY_IDS.clear();
-        DAMAGE_FRAMES.clear();
-        lastEnemyDamageAlertFrame = Long.MIN_VALUE;
-        FACTORY_QUEUES.clear();
-        PRODUCTION_BATCHES.clear();
+        lastTime = 0;
+        lastTick = 0;
+        ownBefore.clear();
+        foesBefore.clear();
+        DISCOVERED.clear();
+        WAVES.reset();
         EVENTS.clear();
     }
 }

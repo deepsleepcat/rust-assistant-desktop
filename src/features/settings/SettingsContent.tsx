@@ -9,13 +9,13 @@ import { CommunitySettingsTab } from './tabs/CommunitySettingsTab'
 import { PluginsSettingsTab } from './tabs/PluginsSettingsTab'
 import { EngineDlcSettingsTab } from './tabs/EngineDlcSettingsTab'
 import { AboutSettingsTab } from './tabs/AboutSettingsTab'
+import { AiSettingsTab } from './tabs/AiSettingsTab'
 import { ShortcutSettingsTab } from './tabs/ShortcutSettingsTab'
 
 export function SettingsContent() {
   const storeTab = useWorkspaceStore((state) => state.settingsTab)
   const setTab = useWorkspaceStore((state) => state.setSettingsTab)
-  // T9：新界面完全不显示 AI 入口；AiSettingsTab 源码保留，旧入口收到 'ai' 时回落外观。
-  const tab = storeTab === 'ai' || storeTab === 'background' || storeTab === 'layout' ? 'appearance'
+  const tab = storeTab === 'background' || storeTab === 'layout' ? 'appearance'
     : storeTab === 'engineDlc' ? 'plugins'
     : storeTab === 'coming' ? 'about' : storeTab
 
@@ -25,6 +25,7 @@ export function SettingsContent() {
         <SettingNavItem active={tab === 'appearance'} onClick={() => setTab('appearance')} icon={<AppIcon name="palette" size={14} />} label="外观与布局" />
         <SettingNavItem active={tab === 'editor'} onClick={() => setTab('editor')} icon={<AppIcon name="text" size={14} />} label="编辑器" />
         <SettingNavItem active={tab === 'shortcuts'} onClick={() => setTab('shortcuts')} icon={<AppIcon name="bolt" size={14} />} label="快捷键" />
+        <SettingNavItem active={tab === 'ai'} onClick={() => setTab('ai')} icon={<AppIcon name="sparkle" size={14} />} label="AI 助手" />
         <SettingNavItem active={tab === 'community'} onClick={() => setTab('community')} icon={<AppIcon name="user" size={14} />} label="账号" />
         <SettingNavItem active={tab === 'plugins'} onClick={() => setTab('plugins')} icon={<AppIcon name="box" size={14} />} label="插件与 DLC" />
         <SettingNavItem active={tab === 'game'} onClick={() => setTab('game')} icon={<AppIcon name="tower" size={14} />} label="游戏" />
@@ -35,6 +36,7 @@ export function SettingsContent() {
         {tab === 'appearance' && <><AppearanceSettingsTab /><BackgroundSettingsTab /><LayoutSettingsTab /></>}
         {tab === 'editor' && <EditorSettingsTab />}
         {tab === 'shortcuts' && <ShortcutSettingsTab />}
+        {tab === 'ai' && <AiSettingsTab />}
         {tab === 'community' && <CommunitySettingsTab />}
         {tab === 'plugins' && <><PluginsSettingsTab /><EngineDlcSettingsTab /></>}
         {tab === 'game' && <GameSettingsTab />}
@@ -68,7 +70,6 @@ function ComingSettingsTab() {
       {[
         { icon: 'share' as const, name: '手机版 随身编辑', desc: '手机端本地模组编辑器，模板/检查/AI 随身带' },
         { icon: 'cloud' as const, name: '云仓库 多端同步', desc: '同一账号下手机与电脑接力同一份模组' },
-        { icon: 'sparkle' as const, name: '社区 AI', desc: '免配置的多模型 AI 服务，无需自己填 Key' },
         { icon: 'lock' as const, name: '模组加密', desc: '服务器端加密保护，防解包与盗用' },
         { icon: 'box' as const, name: '模板市场', desc: '模板浏览与一键下载' },
       ].map((feature) => (

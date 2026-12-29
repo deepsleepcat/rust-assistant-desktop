@@ -12,7 +12,8 @@ import org.newdawn.slick.util.ResourceLoader;
 
 public final class VoiceHud {
     private static final String TITLE = "语音设置";
-    private static final String[] LABELS = {"发现敌人", "己方受击", "建筑完工", "生产队列完成"};
+    private static final String[] LABELS = {"发现敌人", "己方受击", "建筑完工", "单位生产完成",
+            "己方单位损失", "敌方单位摧毁"};
     private static final Color PANEL = new Color(27, 33, 43, 247);
     private static final Color BORDER = new Color(103, 119, 141, 184);
     private static final Color TEXT = new Color(242, 245, 250);
@@ -46,7 +47,7 @@ public final class VoiceHud {
         AgentV17.onFrame();
         try {
             if (offscreen || !allowed(modal)
-                    || game.getWidth() < MENU_W + 20 || game.getHeight() < TOP + MENU_Y + 180) {
+                    || game.getWidth() < MENU_W + 20 || game.getHeight() < TOP + MENU_Y + 37 + ROW_H * LABELS.length) {
                 width = 0;
                 open = false;
                 return;

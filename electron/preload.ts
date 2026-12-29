@@ -65,7 +65,13 @@ const api: BridgeApi = {
   },
   auth: {
     status: () => ipcRenderer.invoke('auth:status'),
-    login: (username: string, password: string) => ipcRenderer.invoke('auth:login', username, password),
+    login: (username: string, password: string) => ipcRenderer.invoke('auth:login', username, password).catch((error: unknown) => {
+      const prefix = "Error invoking remote method 'auth:login': CommunityAuthError: "
+      if (error instanceof Error && error.message.startsWith(prefix)) {
+        throw new Error(error.message.slice(prefix.length))
+      }
+      throw error
+    }),
     register: (input: { username: string; password: string; email?: string; verificationCode?: string }) =>
       ipcRenderer.invoke('auth:register', input),
     requestEmailVerification: (email: string) => ipcRenderer.invoke('auth:request-email-verification', email),
@@ -178,19 +184,13 @@ const api: BridgeApi = {
     configSet: (rootPath: string, key: string, value: string) => ipcRenderer.invoke('git:configSet', rootPath, key, value),
   },
   ai: {
-    check: (settings) => ipcRenderer.invoke('ai:check', settings),
-    deepSeekKey: {
-      save: (key) => ipcRenderer.invoke('ai:credential:save', key),
-      status: () => ipcRenderer.invoke('ai:credential:status'),
-      clear: () => ipcRenderer.invoke('ai:credential:clear'),
-    },
-    info: () => ipcRenderer.invoke('ai:info'),
-    stream: (params, settings, projectRoot) => ipcRenderer.invoke('ai:stream', params, settings, projectRoot),
-    approve: (response: { id: string; approved: boolean }) => ipcRenderer.invoke('ai:approval:respond', response),
-    streamAbort: () => ipcRenderer.invoke('ai:stream:abort'),
+    check: () => ipcRenderer.invoke('ai:check'),
+    stream: (params, projectRoot) => ipcRenderer.invoke('ai:stream', params, projectRoot),
+    approve: (response: { id: string; approved: boolean; requestId?: string }) => ipcRenderer.invoke('ai:approval:respond', response),
+    streamAbort: (requestId?: string) => ipcRenderer.invoke('ai:stream:abort', requestId),
     historyList: (rootPath: string, relPath: string) => ipcRenderer.invoke('ai:history:list', rootPath, relPath),
     historyRestore: (rootPath: string, relPath: string, snapshotId: string) => ipcRenderer.invoke('ai:history:restore', rootPath, relPath, snapshotId),
-    feedbackLint: (message: string) => ipcRenderer.invoke('ai:feedback', message),
+    feedbackLint: (message: string, requestId?: string, toolCallId?: string) => ipcRenderer.invoke('ai:feedback', message, requestId, toolCallId),
     onAiEvent: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data as never)
       ipcRenderer.on('ai:stream', listener)

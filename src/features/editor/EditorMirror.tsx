@@ -24,7 +24,8 @@ import { rustSectionFolding } from './sectionFolding'
 import { rustLintExtension } from './rustLint'
 import { loadCodeData } from '../../services/codeData'
 import { shouldReopenAfterComposition } from './imeCompletion'
-import type { EditorColors } from '../../types/domain'
+import type { AiEditorDiagnostic, AiEditorReference, EditorColors } from '../../types/domain'
+import { relativeProjectPath } from '../../utils/projectPath'
 import { EDITOR_COLOR_OPTIONS } from '../../utils/settings'
 
 interface EditorMirrorProps {
@@ -54,6 +55,8 @@ interface EditorMirrorProps {
   targetVersionName?: string
   /** 当前文件名（checkFile 区分 .template 模板文件用） */
   fileName?: string
+  /** 当前标签 ID，用于向 AI 面板同步选区。 */
+  tabId?: string
 }
 
 const editorTheme = EditorView.theme({
@@ -195,15 +198,30 @@ export function readEditorDiagnosticCounts(state: EditorState) {
   return counts
 }
 
-type EditorProblem = Pick<Diagnostic, 'from' | 'to' | 'message' | 'severity'>
+type ProblemDetails = Pick<AiEditorDiagnostic, 'ruleId' | 'evidence' | 'suggestion'>
+type EditorProblem = Pick<Diagnostic, 'from' | 'to' | 'message' | 'severity'> & { editorDiagnostic?: ProblemDetails }
+
+export function editorProblemReference(state: EditorState, path: string, problem: EditorProblem): AiEditorReference {
+  const first = state.doc.lineAt(problem.from)
+  const last = state.doc.lineAt(Math.max(problem.from, problem.to - 1))
+  const excerptEnd = Math.min(last.to, first.from + 8_000)
+  return {
+    path,
+    startLine: first.number,
+    endLine: state.doc.lineAt(excerptEnd).number,
+    content: state.sliceDoc(first.from, excerptEnd) + (excerptEnd < last.to ? '\n[相关正文已截断]' : ''),
+    diagnostic: { severity: problem.severity, message: problem.message, ...problem.editorDiagnostic },
+  }
+}
 
 const problemSeverity = { error: '错误', warning: '警告', info: '提示', hint: '提示' }
 
 export function readEditorProblemGroups(state: EditorState) {
   const groups = new Map<number, EditorProblem[]>()
-  forEachDiagnostic(state, ({ message, severity }, from, to) => {
+  forEachDiagnostic(state, (diagnostic: Diagnostic & { editorDiagnostic?: ProblemDetails }, from, to) => {
     const line = state.doc.lineAt(from).number
-    const problem = { from, to, message, severity }
+    const { message, severity, editorDiagnostic } = diagnostic
+    const problem = { from, to, message, severity, ...(editorDiagnostic && { editorDiagnostic }) }
     const group = groups.get(line)
     if (group) group.push(problem)
     else groups.set(line, [problem])
@@ -225,7 +243,7 @@ function ProblemText({ problem }: { problem: EditorProblem }) {
   </>
 }
 
-export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo, fontFamily, fontSize, editorColors, chineseMode = false, translationMap, jumpTo, onJumpDone, rootPath, semanticCheckers, targetVersionName, fileName }: EditorMirrorProps) {
+export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo, fontFamily, fontSize, editorColors, chineseMode = false, translationMap, jumpTo, onJumpDone, rootPath, semanticCheckers, targetVersionName, fileName, tabId }: EditorMirrorProps) {
   const [diagnostics, setDiagnostics] = useState<ReturnType<typeof readEditorDiagnosticCounts> | null>(null)
   const [problemState, setProblemState] = useState<EditorState | null>(null)
   const problemListRef = useRef<HTMLUListElement>(null)
@@ -240,6 +258,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
   const onSaveRef = useRef(onSave)
   const onUndoRef = useRef(onUndo)
   const onRedoRef = useRef(onRedo)
+  const editorContextRef = useRef({ tabId, fileName, rootPath })
   const syncingRef = useRef(false)
   // 语义 lint 专用槽位：配置（开关/项目根）变化时热替换，避免挂载时闭包陈旧
   // （否则设置页关掉检查器，已打开的编辑器波浪线仍按旧配置检查）
@@ -281,6 +300,25 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true })
   }
 
+  const problemPath = rootPath && fileName && tabId ? relativeProjectPath(rootPath, fileName) : null
+
+  function askAboutProblem(problem: EditorProblem) {
+    const view = viewRef.current
+    if (!tabId || !problemPath || !view || view.state.doc !== problemState?.doc) return
+    useWorkspaceStore.getState().askAiAboutEditorDiagnostic(tabId, editorProblemReference(view.state, problemPath, problem))
+    setProblemState(null)
+  }
+
+  function renderProblemRow(problem: EditorProblem, line?: number) {
+    return <div className="editor-problem-actions">
+      <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(problem)}>
+        {line !== undefined && <span className="editor-problem-line">第 {line} 行</span>}
+        <ProblemText problem={problem} />
+      </button>
+      {problemPath && <button type="button" className="editor-problem-ask" aria-label={`问 AI：${problem.message}`} title="把这条编辑器诊断加入对话，不会自动发送" onClick={() => askAboutProblem(problem)}>问 AI</button>}
+    </div>
+  }
+
   function handleProblemKeys(event: globalThis.KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -307,7 +345,8 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     onSaveRef.current = onSave
     onUndoRef.current = onUndo
     onRedoRef.current = onRedo
-  }, [onChange, onCursor, onSave, onUndo, onRedo])
+    editorContextRef.current = { tabId, fileName, rootPath }
+  }, [onChange, onCursor, onSave, onUndo, onRedo, tabId, fileName, rootPath])
 
   // 中文显示层切换 → 补全提交文本同步（中文键/节名）；卸载时复位为英文模式
   useEffect(() => {
@@ -410,6 +449,29 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
             const pos = update.state.selection.main.head
             const line = update.state.doc.lineAt(pos)
             onCursorRef.current(line.number, pos - line.from + 1)
+            const editorContext = editorContextRef.current
+            const referencePath = editorContext.rootPath && editorContext.fileName
+              ? relativeProjectPath(editorContext.rootPath, editorContext.fileName)
+              : null
+            if (editorContext.tabId && referencePath) {
+              const selection = update.state.selection.main
+              if (selection.empty) {
+                const current = useWorkspaceStore.getState().editorSelection
+                if (current?.tabId === editorContext.tabId) useWorkspaceStore.getState().setEditorSelection(null)
+              } else {
+                const startLine = update.state.doc.lineAt(selection.from).number
+                const endLine = update.state.doc.lineAt(Math.max(selection.from, selection.to - 1)).number
+                useWorkspaceStore.getState().setEditorSelection({
+                  tabId: editorContext.tabId,
+                  reference: {
+                    path: referencePath,
+                    startLine,
+                    endLine,
+                    content: update.state.sliceDoc(selection.from, selection.to),
+                  },
+                })
+              }
+            }
           }
           if (reportDiagnostics) {
             const checked = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDiagnosticsEffect)))
@@ -473,6 +535,12 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
     view.dom.addEventListener('keydown', onKeyDown)
     return () => {
       view.destroy()
+      if (tabId) {
+        const store = useWorkspaceStore.getState()
+        const { line, col } = store.editorPos
+        if (store.editorPos.tabId === tabId) store.setEditorPos({ line, col })
+        if (store.editorSelection?.tabId === tabId) store.setEditorSelection(null)
+      }
       if (reopenTimer) clearTimeout(reopenTimer)
       vv?.removeEventListener('resize', reposition)
       vv?.removeEventListener('scroll', reposition)
@@ -580,10 +648,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
               const sameLevel = problems.every((problem) => problemSeverity[problem.severity] === level)
               return <li key={line}>
                 {problems.length === 1 ? (
-                  <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(first)}>
-                    <span className="editor-problem-line">第 {line} 行</span>
-                    <ProblemText problem={first} />
-                  </button>
+                  renderProblemRow(first, line)
                 ) : (
                   <details>
                     <summary className="editor-problem-row editor-problem-group">
@@ -594,9 +659,7 @@ export function EditorMirror({ value, onChange, onCursor, onSave, onUndo, onRedo
                     </summary>
                     <ul className="editor-problem-items" aria-label={`第 ${line} 行的问题`}>
                       {problems.map((problem, index) => <li key={`${problem.severity}:${problem.message}:${index}`}>
-                        <button type="button" className="editor-problem-row editor-problem-jump" onClick={() => jumpToProblem(problem)}>
-                          <ProblemText problem={problem} />
-                        </button>
+                        {renderProblemRow(problem)}
                       </li>)}
                     </ul>
                   </details>

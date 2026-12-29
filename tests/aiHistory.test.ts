@@ -141,6 +141,28 @@ describe('electron/aiHistory', () => {
     }
   })
 
+  it('合并旧历史中同一文件的不同路径写法，仍能按原快照 ID 恢复', async () => {
+    const dir = makeTempDir()
+    const file = path.join(dir, 'h.json')
+    const root = path.resolve('/proj')
+    const rootKey = process.platform === 'win32' ? root.toLowerCase() : root
+    try {
+      writeFileSync(file, JSON.stringify({ v: 1, entries: { [rootKey]: {
+        'units/tank.ini': [{ id: 'newer', at: 2, relPath: 'units/tank.ini', content: 'v2', size: 2 }],
+        'units/./tank.ini': [{ id: 'older', at: 1, relPath: 'units/./tank.ini', content: 'v1', size: 2 }],
+      } } }))
+      const history = createAiHistory(file)
+      expect((await history.listHistory(root, 'units/tank.ini')).map((entry) => entry.id)).toEqual(['newer', 'older'])
+      expect((await history.getEntry(root, '/units//tank.ini', 'older'))?.content).toBe('v1')
+      const next = await history.addSnapshot(root, './units/./tank.ini', 'v3')
+      await history.flush()
+      const reopened = createAiHistory(file)
+      expect((await reopened.listHistory(root, 'units/tank.ini')).map((entry) => entry.id)).toEqual([next, 'newer', 'older'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('损坏/不存在的历史文件从空开始，不抛错', async () => {
     const dir = makeTempDir()
     try {
