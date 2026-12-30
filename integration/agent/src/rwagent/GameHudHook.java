@@ -39,7 +39,7 @@ final class GameHudHook implements ClassFileTransformer, Opcodes {
         if (!SLICK_GAME.equals(className) || target == null) return null;
         ClassReader reader = new ClassReader(original);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
-        int[] hooks = new int[3];
+        int[] hooks = new int[4];
         reader.accept(new ClassVisitor(ASM7, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String desc, String signature,
@@ -52,10 +52,13 @@ final class GameHudHook implements ClassFileTransformer, Opcodes {
                     if ("mousePressed".equals(name)) return mouseHook(target, hooks, true);
                     if ("mouseReleased".equals(name)) return mouseHook(target, hooks, false);
                 }
+                if ("keyPressed".equals(name) && "(IC)V".equals(desc)) {
+                    return keyHook(target, hooks);
+                }
                 return target;
             }
         }, ClassReader.EXPAND_FRAMES);
-        if (hooks[0] != 1 || hooks[1] != 1 || hooks[2] != 1) return null;
+        if (hooks[0] != 1 || hooks[1] != 1 || hooks[2] != 1 || hooks[3] != 1) return null;
         byte[] patched = writer.toByteArray();
         matched = true;
         return patched;
@@ -77,6 +80,25 @@ final class GameHudHook implements ClassFileTransformer, Opcodes {
                 super.visitVarInsn(ALOAD, 0);
                 super.visitFieldInsn(GETFIELD, SLICK_GAME, "i", "Z");
                 super.visitMethodInsn(INVOKESTATIC, HUD, "frame", "(" + CONTAINER + GRAPHICS + "ZZ)V", false);
+            }
+        };
+    }
+
+    private static MethodVisitor keyHook(MethodVisitor target, int[] hooks) {
+        return new MethodVisitor(ASM7, target) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                hooks[3]++;
+                // 在 keyPressed 入口拦截：被面板/捕获消费的按键不会写入游戏按键状态，也不会触发游戏快捷键
+                super.visitVarInsn(ILOAD, 1);
+                super.visitVarInsn(ILOAD, 2);
+                super.visitMethodInsn(INVOKESTATIC, HUD, "key", "(IC)Z", false);
+                Label original = new Label();
+                super.visitJumpInsn(IFEQ, original);
+                super.visitInsn(RETURN);
+                super.visitLabel(original);
+                super.visitFrame(F_NEW, 3, new Object[] { SLICK_GAME, INTEGER, INTEGER }, 0, null);
             }
         };
     }

@@ -69,22 +69,34 @@ public final class AgentV17 {
 
     public static synchronized void agentmain(String args, Instrumentation inst) throws Exception {
         if (installed) return;
-        int port = DEFAULT_PORT;
-        if (args != null && args.startsWith("port=")) {
-            port = Integer.parseInt(args.substring(5).trim());
-        }
-        ServerSocket listener = new ServerSocket(port, 4, InetAddress.getLoopbackAddress());
         try {
-            inst.redefineModule(Object.class.getModule(), Set.of(),
-                    Map.of("jdk.internal.org.objectweb.asm", Set.of(AgentV17.class.getModule())),
-                    Map.of(), Set.of(), Map.of());
-            GameHudHook.install(inst);
-            Thread t = new Thread(() -> serve(listener), "rw-agent17");
-            t.setDaemon(true);
-            t.start();
-            installed = true;
-        } finally {
-            if (!installed) listener.close();
+            int port = DEFAULT_PORT;
+            if (args != null && args.startsWith("port=")) {
+                port = Integer.parseInt(args.substring(5).trim());
+            }
+            ServerSocket listener = new ServerSocket(port, 4, InetAddress.getLoopbackAddress());
+            try {
+                inst.redefineModule(Object.class.getModule(), Set.of(),
+                        Map.of("jdk.internal.org.objectweb.asm", Set.of(AgentV17.class.getModule())),
+                        Map.of(), Set.of(), Map.of());
+                GameHudHook.install(inst);
+                Thread t = new Thread(() -> serve(listener), "rw-agent17");
+                t.setDaemon(true);
+                t.start();
+                installed = true;
+            } finally {
+                if (!installed) listener.close();
+            }
+        } catch (Throwable t) {
+            try (java.io.PrintWriter pw = new java.io.PrintWriter(
+                    new java.io.File(System.getProperty("java.io.tmpdir"), "rw-agent17-attach-error.log"), "UTF-8")) {
+                t.printStackTrace(pw);
+            } catch (Throwable ignore) {
+                // 诊断日志写入失败不影响异常向上抛出
+            }
+            if (t instanceof Exception) throw (Exception) t;
+            if (t instanceof Error) throw (Error) t;
+            throw new RuntimeException(t);
         }
     }
 
@@ -102,6 +114,11 @@ public final class AgentV17 {
                         w.write(VoiceEvents.pollPlayer(true));
                     } else if (cmd.equals("voice events")) {
                         w.write(VoiceEvents.pollPlayer(false));
+                    } else if (cmd.startsWith("voice state")) {
+                        String payload = cmd.length() > "voice state".length()
+                                ? cmd.substring("voice state".length()).trim() : "";
+                        VoiceEvents.updatePlayback(payload);
+                        w.write("ok");
                     } else if (cmd.equals("events")) {
                         // 只返回游戏线程已采集的事件文本；TCP 线程不读取游戏对象。
                         w.write(VoiceEvents.drain(false));

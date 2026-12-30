@@ -31,6 +31,7 @@ final class VoiceEvents {
     private static final AtomicLong NEXT_SEQ = new AtomicLong();
     private static volatile long lastPlayerPoll;
     private static volatile int alertMask = ALL_ALERTS;
+    private static volatile VoiceQueueBridge.Snapshot playback = VoiceQueueBridge.Snapshot.empty();
 
     private enum Kind {
         enemy_spotted, enemy_damage, construction_complete, unit_produced,
@@ -62,6 +63,12 @@ final class VoiceEvents {
     }
 
     static int alertMask() { return alertMask; }
+
+    static VoiceQueueBridge.Snapshot playback() { return playback; }
+
+    static void updatePlayback(String payload) {
+        playback = VoiceQueueBridge.parse(payload);
+    }
 
     static void toggleAlert(int index) {
         if (index >= 0 && index < Kind.values().length) alertMask ^= 1 << index;
@@ -166,7 +173,9 @@ final class VoiceEvents {
     static void observe() {
         try {
             com.corrodinggames.rts.gameFramework.l engine = com.corrodinggames.rts.gameFramework.l.B();
-            if (engine == null || !engine.bG || engine.bs == null || engine.bs.k < 0 || engine.bL == null) {
+            // engine.bH 为主界面背景 AI 模拟（maps/menu_background/*.tmx），不能触发任何播报
+            if (engine == null || !engine.bG || engine.bH || engine.bs == null
+                    || engine.bs.k < 0 || engine.bL == null) {
                 if (lastTeam != null) reset();
                 return;
             }
