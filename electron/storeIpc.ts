@@ -2,7 +2,7 @@
  * 本地状态存储 IPC（M40 巨型文件拆分批次 B2）：
  * store:get / store:set —— 保留键与大小上限由主进程强制执行。
  */
-import { COMMUNITY_AUTH_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY } from './secureCredentials'
+import { COMMUNITY_AUTH_CREDENTIAL_KEY, NEW_API_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY } from './secureCredentials'
 import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
 import { MEDIA_ALLOWLIST_KEY, MEDIA_MIGRATED_KEY } from './mediaPolicy'
@@ -17,6 +17,7 @@ const MAIN_PROCESS_ONLY_STORE_KEYS = new Set([
   ANCHOR_MIGRATED_KEY,
   MEDIA_MIGRATED_KEY,
   COMMUNITY_AUTH_CREDENTIAL_KEY,
+  NEW_API_CREDENTIAL_KEY,
   DEEPSEEK_CREDENTIAL_KEY,
   // 插件目录信任锚：若允许渲染层写入，就能把任意系统文件目录伪造成插件目录再读出来
   PLUGIN_DIRS_KEY,

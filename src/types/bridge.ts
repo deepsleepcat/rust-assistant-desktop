@@ -595,6 +595,9 @@ export interface BridgeApi {
   }
   ai: {
     check(): Promise<AiCheckResult>
+    keyStatus(): Promise<{ available: boolean; configured: boolean; baseUrl: string }>
+    saveKey(value: string): Promise<void>
+    deleteKey(): Promise<void>
     stream(params: AiChatParams, projectRoot: string): Promise<AiStreamResult>
     approve(response: { id: string; approved: boolean; requestId?: string }): Promise<boolean>
     /** 请求停止当前 AI 流；返回的是“已接收停止请求”，不是最终 stopped 结果。 */

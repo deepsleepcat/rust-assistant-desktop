@@ -12,7 +12,7 @@ import { createKnowledgePack } from './knowledgePack'
 import { checkForUpdates, downloadUpdate, isPackaged, quitAndInstall, setupUpdater } from './updater'
 import { createIpcContext, registerIpc, registerMediaFromSettings, restoreEngineDlcGrants, restoreMediaAllowlist, restorePluginDirs, restoreProjectRoots } from './ipc'
 import { createCommunityAuth } from './communityAuth'
-import { createSecureCredentials, DEEPSEEK_CREDENTIAL_KEY } from './secureCredentials'
+import { createSecureCredentials, NEW_API_CREDENTIAL_KEY, DEEPSEEK_CREDENTIAL_KEY } from './secureCredentials'
 import { migrateLegacySettingsCredentials } from './legacyMigrations'
 import { setTrustedRendererUrl } from './cloudbagSave'
 
@@ -59,6 +59,7 @@ const ctx = createIpcContext({
   updater: { checkForUpdates, downloadUpdate, quitAndInstall, isPackaged },
   windows: { getAllWindows: () => BrowserWindow.getAllWindows() },
   communityAuth,
+  newApiCredentials: createSecureCredentials({ get: store.get, set: store.setDurable }, safeStorage, NEW_API_CREDENTIAL_KEY),
 })
 
 function createWindow(): BrowserWindow {

@@ -11,7 +11,7 @@ import type { IpcContext } from './ipcContext'
 import type { RegisterHandler } from './ipcTypes'
 import { isAnyPlatformAbsolute, normalizePath } from './paths'
 import { streamAgent } from './ai'
-import { checkCommunityModel, communityAiError, openCommunityModel } from './communityAi'
+import { NEW_API_BASE_URL, checkNewApiModel, newApiError, openNewApiModel } from './communityAi'
 import { getHistory } from './aiHistory'
 import { AI_CHAT_MAX_BODY_CHARS, AI_CHAT_MAX_MESSAGES, type AiApprovalResponse, type AiChatParams } from '../src/types/ai'
 import { requireInsideRoot, requireRealInsideRoot } from './projectTrust'
@@ -121,7 +121,26 @@ export function createFeedbackChannel(): {
 }
 
 export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
-  ipc('ai:check', () => checkCommunityModel(ctx.communityAuth))
+  const credentials = ctx.newApiCredentials
+  ipc('ai:key-status', async () => {
+    const available = !!credentials?.isAvailable()
+    return { available, configured: available && await credentials!.hasCredential(), baseUrl: NEW_API_BASE_URL }
+  })
+  ipc('ai:key-save', async (_event, value: unknown) => {
+    if (!credentials?.isAvailable()) throw new Error('系统安全存储不可用')
+    const normalized = typeof value === 'string'
+      ? value.trim().replace(/^Bearer\s+/i, '').trim()
+      : ''
+    if (!/^[!-~]{1,8192}$/.test(normalized)) {
+      throw new Error('New API Key 格式无效；请粘贴 API Key 本身，可以带 Bearer 前缀')
+    }
+    try { await credentials.saveCredential(normalized) } catch { throw new Error('无法安全保存 API Key') }
+  })
+  ipc('ai:key-delete', async () => {
+    if (!credentials) throw new Error('系统安全存储不可用')
+    try { await credentials.clearCredential() } catch { throw new Error('无法删除 API Key') }
+  })
+  ipc('ai:check', () => checkNewApiModel(credentials))
 
   // AI 审批：界面响应写文件请求（resolver 由 ai:stream 的 beforeToolCall 挂起等待）。
   // 审批与互斥锁都归属「当前活动流」：旧流结束的 finally 只在仍持有所有权时清理，
@@ -273,12 +292,12 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
         if (m && typeof m === 'object' && 'content' in m) totalChars += String((m as { content: unknown }).content ?? '').length
       }
       if (totalChars > AI_CHAT_MAX_BODY_CHARS) throw new Error('对话历史过大（超过 2MB），请缩短本次输入')
-      let communityModel: Awaited<ReturnType<typeof openCommunityModel>>
+      let newApiModel: Awaited<ReturnType<typeof openNewApiModel>>
       try {
-        communityModel = await openCommunityModel(ctx.communityAuth, inferenceAbort.signal)
+        newApiModel = await openNewApiModel(credentials, inferenceAbort.signal, params.model)
       } catch (error) {
         if (cancelled.current) return { requestId, outcome: 'stopped' }
-        const message = communityAiError(error)
+        const message = newApiError(error)
         if (!sender.isDestroyed()) sender.send(channel, { type: 'error', message, requestId })
         return { requestId, outcome: 'error', message }
       }
@@ -288,7 +307,7 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
           sender as unknown as WebContents,
           channel,
           params,
-          communityModel.config,
+          newApiModel.config,
           projectRoot,
           (id, resolve) => {
             // beforeToolCall 提供请求 id 与 resolve；approval:respond 按 id 匹配。
@@ -316,10 +335,10 @@ export function registerAiIpc(ctx: IpcContext, ipc: RegisterHandler): void {
               if (ctx.ai.pendingLspApproval?.id === id) ctx.ai.pendingLspApproval = null
             }
           },
-          communityModel.errorMessage,
+          newApiModel.errorMessage,
         )
       } finally {
-        communityModel.close()
+        newApiModel.close()
       }
     } finally {
       destroyCleanup()

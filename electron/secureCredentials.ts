@@ -2,6 +2,7 @@ import type { JsonStore } from './store'
 
 /** Main-process-only JSON-store key. Its value is always safeStorage ciphertext encoded as base64. */
 export const COMMUNITY_AUTH_CREDENTIAL_KEY = 'communityAuthCredentialV1'
+export const NEW_API_CREDENTIAL_KEY = 'newApiCredentialV1'
 export const DEEPSEEK_CREDENTIAL_KEY = 'deepseekApiKeyV1'
 
 const MAX_CREDENTIAL_LENGTH = 8 * 1024
@@ -28,7 +29,7 @@ export interface SecureCredentials {
 
 export class SecureCredentialsUnavailableError extends Error {
   constructor() {
-    super('系统安全凭据存储不可用，无法保存社区登录信息')
+    super('系统安全凭据存储不可用，无法安全保存凭据')
     this.name = 'SecureCredentialsUnavailableError'
   }
 }
@@ -81,7 +82,7 @@ export function createSecureCredentials(store: Pick<JsonStore, 'get' | 'set'>, s
     hasCredential: async () => (await decryptStoredCredential()) !== null,
     saveCredential: async (secret) => {
       const normalized = typeof secret === 'string' ? secret.trim() : ''
-      if (!normalized || normalized.length > MAX_CREDENTIAL_LENGTH) throw new Error('社区登录凭据无效')
+      if (!normalized || normalized.length > MAX_CREDENTIAL_LENGTH) throw new Error('登录凭据无效')
       if (!isAvailable()) throw new SecureCredentialsUnavailableError()
       const encrypted = safeStorage.encryptString(normalized)
       await store.set(credentialKey, `${ENCRYPTED_CREDENTIAL_PREFIX}${encrypted.toString('base64')}`)

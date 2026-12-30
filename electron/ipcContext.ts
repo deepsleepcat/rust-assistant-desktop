@@ -5,6 +5,7 @@
  */
 import type { App, Dialog, Shell, WebContents } from 'electron'
 import type { JsonStore } from './store'
+import type { SecureCredentials } from './secureCredentials'
 import type { CommunityAuthService } from './communityAuth'
 import { createKnowledgePack } from './knowledgePack'
 import type { AiApprovalResponse } from '../src/types/ai'
@@ -90,6 +91,7 @@ export interface IpcContext {
    * 不同根可并行（packing 是全局单布尔，覆盖不了多项目并行场景）。 */
   cloudbagRestores: Set<string>
   /** 设备配对认证（主进程私有令牌；渲染层只拿公开状态） */
+  newApiCredentials: SecureCredentials | null
   communityAuth: CommunityAuthService | null
 }
 
@@ -104,6 +106,7 @@ export function createIpcContext(deps: {
   windows: IpcContext['windows']
   /** M42：跑 .js 入口 DLC 的 JS 运行时；缺省用当前进程可执行文件（生产=Electron 二进制） */
   nodeRuntime?: string
+  newApiCredentials?: SecureCredentials
   communityAuth?: CommunityAuthService | null
 }): IpcContext {
   return {
@@ -119,6 +122,7 @@ export function createIpcContext(deps: {
     lifecycle: { quitting: false, flushResolve: null, flushConfirmTimer: null, closeFlushTimer: null, closeFlushResolve: null },
     ai: { pendingApproval: null, pendingLspApproval: null, streamActive: false, cancel: null, feedbackReceiver: null, activeRun: null },
     cloudbagRestores: new Set<string>(),
+    newApiCredentials: deps.newApiCredentials ?? null,
     communityAuth: deps.communityAuth ?? null,
   }
 }

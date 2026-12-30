@@ -372,7 +372,7 @@ export function createAiSlice(deps: AiSliceDeps) {
               const assistantMsg = get().conversations.find((c) => c.id === conversationId)?.messages.find((m) => m.id === aiMessageId)
               const usage = {
                 at: Date.now(),
-                provider: 'community',
+                provider: 'new-api',
                 model: authoritative.model ?? '',
                 inputTokens: estimateTokens(trimmed),
                 outputTokens: estimateTokens(assistantMsg?.content ?? ''),
@@ -530,6 +530,7 @@ export function createAiSlice(deps: AiSliceDeps) {
           void deps.bridge.ai
             .stream(
               {
+                model: s.settings.ai.newApiModel || undefined,
                 systemPrompt: RUST_ASSISTANT_SYSTEM_PROMPT + currentFileNote + describeActiveSection(project.rootPath, activeTabNow, s.editorPos),
                 messages: chatHistory.messages,
                 ...(chatHistory.omittedHistoryCount ? { omittedHistoryCount: chatHistory.omittedHistoryCount } : {}),

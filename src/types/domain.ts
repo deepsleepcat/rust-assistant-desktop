@@ -61,6 +61,7 @@ export interface AppSettings {
   translateMode: boolean
   ai: {
     communityEndpoint: string
+    newApiModel: string
   }
   /** 编辑器字体族名称 */
   fontFamily: string

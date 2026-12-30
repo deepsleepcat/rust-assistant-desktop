@@ -624,7 +624,10 @@ export function createMockBridge(files: MockFileSpec[] = MOCK_FILES): BridgeApi 
     configSet: async () => mockOk,
   },
   ai: {
-      check: async () => ({ ok: false, message: '浏览器预览不连接社区 AI，请在桌面端测试' }),
+      check: async () => ({ ok: false, message: '浏览器预览不连接 New API，请在桌面端测试' }),
+      keyStatus: async () => ({ available: false, configured: false, baseUrl: '' }),
+      saveKey: async () => { throw new Error('请在桌面应用中设置 New API Key') },
+      deleteKey: async () => undefined,
       approve: async () => true,
       streamAbort: async (requestId) => {
         const run = mockAiRun

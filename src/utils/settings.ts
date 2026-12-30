@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pointerHintVersion: '',
   ai: {
     communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT,
+    newApiModel: '',
   },
 }
 
@@ -150,7 +151,13 @@ export function sanitizeSettings(input: unknown): AppSettings {
         : DEFAULT_SETTINGS.knowledgeSourceUrl,
     knowledgeSources: sanitizeSources(raw.knowledgeSources),
     pointerHintVersion: sanitizeVersionTag(raw.pointerHintVersion),
-    ai: DEFAULT_SETTINGS.ai,
+    ai: {
+      communityEndpoint: DEFAULT_SETTINGS.ai.communityEndpoint,
+      newApiModel: typeof raw.ai === 'object' && raw.ai !== null && !Array.isArray(raw.ai)
+        && typeof (raw.ai as Record<string, unknown>).newApiModel === 'string'
+        ? ((raw.ai as Record<string, unknown>).newApiModel as string).trim().slice(0, 256)
+        : DEFAULT_SETTINGS.ai.newApiModel,
+    },
   }
 }
 

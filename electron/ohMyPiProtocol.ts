@@ -1,17 +1,17 @@
-export const COMMUNITY_MODEL_PROVIDER = 'ohmytx-community'
-export const COMMUNITY_MODEL_ALIAS = 'assigned'
+export const NEW_API_MODEL_PROVIDER = 'ohmytx-new-api'
+export const NEW_API_MODEL_ALIAS = 'selected'
 
-export interface CommunityModel {
+export interface NewApiModel {
   id: string
   contextWindow?: number
   maxTokens?: number
   reasoning: boolean
 }
 
-export interface CommunityModelRuntime {
+export interface NewApiModelRuntime {
   baseUrl: string
   capability: string
-  model: CommunityModel
+  model: NewApiModel
 }
 
 export interface RpcToolDefinition {

@@ -185,6 +185,9 @@ const api: BridgeApi = {
   },
   ai: {
     check: () => ipcRenderer.invoke('ai:check'),
+    keyStatus: () => ipcRenderer.invoke('ai:key-status'),
+    saveKey: (value: string) => ipcRenderer.invoke('ai:key-save', value),
+    deleteKey: () => ipcRenderer.invoke('ai:key-delete'),
     stream: (params, projectRoot) => ipcRenderer.invoke('ai:stream', params, projectRoot),
     approve: (response: { id: string; approved: boolean; requestId?: string }) => ipcRenderer.invoke('ai:approval:respond', response),
     streamAbort: (requestId?: string) => ipcRenderer.invoke('ai:stream:abort', requestId),

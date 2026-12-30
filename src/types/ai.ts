@@ -38,6 +38,8 @@ export const AI_CHAT_MAX_BODY_CHARS = 2 * 1024 * 1024
 export interface AiChatParams {
   /** 本轮唯一运行 ID；由工作区使用 assistant 消息 ID 传入 */
   requestId?: string
+  /** New API /v1/models 中的模型 ID；缺省时主进程选列表首项。 */
+  model?: string
   systemPrompt: string
   messages: AiChatMessage[]
   /** 因续聊长度预算未附在本轮的旧消息数，本地记录不受影响。 */
@@ -187,5 +189,6 @@ export type UpdateEvent =
 export interface AiCheckResult {
   ok: boolean
   message: string
+  models?: string[]
   model?: string
 }

@@ -12,13 +12,13 @@ import { diffLinesWithStats } from './diff'
 import { clearSnapshotInfo, createRustAgentTools, resolveAgentPath, takeSnapshotInfo, type SnapshotInfo } from './rustAgentTools'
 import { MAX_HUNKS, MAX_TARGET_BYTES, applyUnifiedDiff, parseUnifiedDiff } from './applyDiff'
 import { cleanupOhMyPiRuntime, createOhMyPiRuntime, inspectOhMyPiLsp, resolveOhMyPiDependencies, startOhMyPiRpc, type OhMyPiRuntime } from './ohMyPi'
-import { COMMUNITY_MODEL_ALIAS, COMMUNITY_MODEL_PROVIDER, type CommunityModelRuntime, type OhMyPiLspServer, type RpcHostToolCallFrame, type RpcToolResult } from './ohMyPiProtocol'
+import { NEW_API_MODEL_ALIAS, NEW_API_MODEL_PROVIDER, type NewApiModelRuntime, type OhMyPiLspServer, type RpcHostToolCallFrame, type RpcToolResult } from './ohMyPiProtocol'
 
 export async function streamAgent(
   webContents: WebContents,
   channel: string,
   params: AiChatParams,
-  config: CommunityModelRuntime,
+  config: NewApiModelRuntime,
   projectRoot: string,
   approvalResolver: (id: string, resolve: (response: AiApprovalResponse) => void) => () => void,
   cancelled: { current: boolean; abort?: () => void },
@@ -257,7 +257,7 @@ export async function streamAgent(
       tools: tools.map(({ name, label, description, parameters }) => ({ name, label, description, parameters })),
     })
     if (cancelled.current) throw new Error('AI 请求已停止')
-    await rpc.request({ id: randomUUID(), type: 'set_model', provider: COMMUNITY_MODEL_PROVIDER, modelId: COMMUNITY_MODEL_ALIAS })
+    await rpc.request({ id: randomUUID(), type: 'set_model', provider: NEW_API_MODEL_PROVIDER, modelId: NEW_API_MODEL_ALIAS })
     if (cancelled.current) throw new Error('AI 请求已停止')
     emit({ type: 'start' })
     await rpc.prompt(buildPrompt(params))

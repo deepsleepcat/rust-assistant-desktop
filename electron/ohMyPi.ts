@@ -4,9 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
-import { COMMUNITY_MODEL_ALIAS, COMMUNITY_MODEL_PROVIDER } from './ohMyPiProtocol'
+import { NEW_API_MODEL_ALIAS, NEW_API_MODEL_PROVIDER } from './ohMyPiProtocol'
 import type {
-  CommunityModelRuntime,
+  NewApiModelRuntime,
   OhMyPiRpc,
   RpcCommand,
   RpcFrame,
@@ -172,7 +172,7 @@ export function cleanupOhMyPiRuntime(runtime: OhMyPiRuntime): void {
 }
 
 export function startOhMyPiRpc(
-  config: CommunityModelRuntime,
+  config: NewApiModelRuntime,
   projectRoot: string,
   onFrame: (frame: RpcFrame) => void,
   systemPrompt?: string,
@@ -189,13 +189,13 @@ export function startOhMyPiRpc(
   if (enableLsp) writeExplicitLspConfig(agentDir, executable, configDir, approvedLsp, lspDefaultServerNames)
   fs.writeFileSync(path.join(agentDir, 'models.yml'), JSON.stringify({
     providers: {
-      [COMMUNITY_MODEL_PROVIDER]: {
+      [NEW_API_MODEL_PROVIDER]: {
         baseUrl: config.baseUrl,
         api: 'openai-completions',
         apiKey: config.capability,
         models: [{
-          id: COMMUNITY_MODEL_ALIAS,
-          name: 'Community model',
+          id: NEW_API_MODEL_ALIAS,
+          name: 'New API model',
           supportsTools: true,
           reasoning: config.model.reasoning,
           contextWindow: config.model.contextWindow,
@@ -205,7 +205,7 @@ export function startOhMyPiRpc(
     },
   }), { encoding: 'utf8', mode: 0o600 })
   const args = ['--no-env-file', entry, '--mode', 'rpc', '--no-session', '--no-extensions', '--no-skills', '--no-rules', '--no-context-files', '--config', configFile, '--cwd', projectRoot,
-    '--provider', COMMUNITY_MODEL_PROVIDER, '--model', COMMUNITY_MODEL_ALIAS, '--models', `${COMMUNITY_MODEL_PROVIDER}/${COMMUNITY_MODEL_ALIAS}`]
+    '--provider', NEW_API_MODEL_PROVIDER, '--model', NEW_API_MODEL_ALIAS, '--models', `${NEW_API_MODEL_PROVIDER}/${NEW_API_MODEL_ALIAS}`]
   if (enableLsp) args.push('--tools', 'lsp', '--approval-mode', 'write')
   else args.push('--no-tools')
   if (systemPrompt) args.push('--system-prompt', systemPrompt)
@@ -279,7 +279,7 @@ export function startOhMyPiRpc(
     }
     if (frame.type === 'prompt_result' && frame.id) {
       if (frame.status === 'completed' || frame.status === 'yielded') promptResolve?.(frame)
-      else promptReject?.(new Error(frame.status === 'error' ? '社区模型未能完成回复，请稍后重试' : '社区模型回复已中断'))
+      else promptReject?.(new Error(frame.status === 'error' ? 'New API 模型未能完成回复，请稍后重试' : 'New API 模型回复已中断'))
       promptResolve = undefined
       promptReject = undefined
     }

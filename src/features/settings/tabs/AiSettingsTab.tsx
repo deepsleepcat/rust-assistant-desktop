@@ -5,31 +5,70 @@ import type { AiCheckResult } from '../../../types/ai'
 import { parseStoredUsage, summarizeUsage, type AiUsageSummary } from '../../ai/usageStats'
 
 export function AiSettingsTab() {
-  const auth = useWorkspaceStore((s) => s.communityAuth)
+  const settings = useWorkspaceStore((s) => s.settings)
+  const updateSettings = useWorkspaceStore((s) => s.updateSettings)
   const notify = useWorkspaceStore((s) => s.notify)
-  const openSettings = useWorkspaceStore((s) => s.openSettings)
-  const [aiCheck, setAiCheck] = useState<{ account: typeof auth; result: AiCheckResult } | null>(null)
+  const [keyInput, setKeyInput] = useState('')
+  const [keyConfigured, setKeyConfigured] = useState(false)
+  const [secureStorageAvailable, setSecureStorageAvailable] = useState(false)
+  const [result, setResult] = useState<AiCheckResult | null>(null)
   const [aiChecking, setAiChecking] = useState(false)
+  const [keySaving, setKeySaving] = useState(false)
   const [usage, setUsage] = useState<AiUsageSummary | null>(null)
-  const signedIn = auth.status === 'signed_in'
-  const checkingSession = auth.status === 'checking' || auth.status === 'loading'
-  const result = aiCheck?.account === auth ? aiCheck.result : null
 
   useEffect(() => {
     let alive = true
+    void getBridge().ai.keyStatus().then((status) => {
+      if (!alive) return
+      setSecureStorageAvailable(status.available)
+      setKeyConfigured(status.configured)
+    }).catch(() => alive && setSecureStorageAvailable(false))
     void getBridge().store.get('aiUsage')
       .then((raw) => alive && setUsage(summarizeUsage(parseStoredUsage(raw))))
       .catch(() => alive && setUsage(summarizeUsage([])))
     return () => { alive = false }
   }, [])
 
+  const saveKey = async () => {
+    setKeySaving(true)
+    try {
+      await getBridge().ai.saveKey(keyInput)
+      setKeyInput('')
+      setKeyConfigured(true)
+      window.dispatchEvent(new Event('new-api-key-status-changed'))
+      setResult(null)
+      notify('New API Key 已安全保存')
+    } catch (error) {
+      notify(`保存失败：${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setKeySaving(false)
+    }
+  }
+
+  const deleteKey = async () => {
+    try {
+      await getBridge().ai.deleteKey()
+      setKeyInput('')
+      setKeyConfigured(false)
+      window.dispatchEvent(new Event('new-api-key-status-changed'))
+      setResult(null)
+      notify('New API Key 已删除')
+    } catch (error) {
+      notify(`删除失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   const checkConnection = async () => {
     setAiChecking(true)
-    setAiCheck(null)
+    setResult(null)
     try {
-      setAiCheck({ account: auth, result: await getBridge().ai.check() })
+      const checked = await getBridge().ai.check()
+      setResult(checked)
+      if (checked.ok && checked.models?.length && !checked.models.includes(settings.ai.newApiModel)) {
+        updateSettings({ ai: { ...settings.ai, newApiModel: checked.models[0] } })
+      }
     } catch (error) {
-      setAiCheck({ account: auth, result: { ok: false, message: error instanceof Error ? error.message : '无法连接社区 AI' } })
+      setResult({ ok: false, message: error instanceof Error ? error.message : '无法连接 New API' })
     } finally {
       setAiChecking(false)
     }
@@ -47,34 +86,36 @@ export function AiSettingsTab() {
 
   return (
     <div className="setting-section">
-      <div className="setting-title">AI 助手</div>
+      <div className="setting-title">New API 模型服务</div>
+      <div className="desc" style={{ marginBottom: 8 }}>云仓库继续使用社区登录；模型请求使用此处保存的 New API Key。</div>
       <div className="setting-row">
-        <span className="label">社区模型</span>
-        <span className="setting-muted">{result?.model ?? '由社区分配'}</span>
+        <label className="label" htmlFor="new-api-key">New API Key</label>
+        <input id="new-api-key" className="input" type="password" value={keyInput} autoComplete="off" spellCheck={false}
+          placeholder={keyConfigured ? '已保存。输入新 Key 可替换' : '粘贴 New API 签发的 API Key'}
+          disabled={!secureStorageAvailable || keySaving} onChange={(event) => setKeyInput(event.target.value)} />
+        <button type="button" className="btn primary" disabled={!secureStorageAvailable || keySaving || !keyInput.trim()} onClick={() => void saveKey()}>
+          {keySaving ? '保存中…' : '安全保存'}
+        </button>
+        {keyConfigured && <button type="button" className="btn" disabled={keySaving} onClick={() => void deleteKey()}>删除 Key</button>}
       </div>
+      {!secureStorageAvailable && <div className="setting-error" role="alert">系统安全存储不可用，无法安全保存 API Key。</div>}
       <div className="setting-row">
-        <span className="label">社区账号</span>
-        {signedIn ? (
-          <span className="setting-muted">{auth.user?.display_name?.trim() || auth.user?.username || '已登录'}</span>
-        ) : checkingSession ? (
-          <span className="setting-muted">正在检查登录状态…</span>
-        ) : (
-          <button type="button" className="btn primary" onClick={() => openSettings('community')}>去登录社区</button>
-        )}
+        <span className="label">模型</span>
+        <select className="input" value={settings.ai.newApiModel} disabled={!result?.ok || !result.models?.length}
+          onChange={(event) => updateSettings({ ai: { ...settings.ai, newApiModel: event.target.value } })}>
+          {!settings.ai.newApiModel && <option value="">先测试连接以读取可用模型</option>}
+          {settings.ai.newApiModel && !result?.models?.includes(settings.ai.newApiModel) && <option value={settings.ai.newApiModel}>{settings.ai.newApiModel}（当前保存值）</option>}
+          {result?.models?.map((model) => <option key={model} value={model}>{model}</option>)}
+        </select>
+        <button type="button" className="btn" disabled={!keyConfigured || aiChecking} onClick={() => void checkConnection()}>
+          {aiChecking ? '测试中…' : '测试连接'}
+        </button>
       </div>
-      {signedIn && (
-        <div className="setting-row">
-          <span className="label">服务连接</span>
-          <button type="button" className="btn" disabled={aiChecking} onClick={() => void checkConnection()}>
-            {aiChecking ? '测试中…' : '测试连接'}
-          </button>
-          {result && <span className={result.ok ? 'setting-muted' : 'setting-error'} role={result.ok ? 'status' : 'alert'}>{result.message}</span>}
-        </div>
-      )}
+      {result && <div className={result.ok ? 'setting-muted' : 'setting-error'} role={result.ok ? 'status' : 'alert'}>{result.message}</div>}
 
       <div className="setting-divider" />
       <div className="setting-title">本地 AI 用量</div>
-      <div className="desc" style={{ marginBottom: 8 }}>Token 数为本机估算，不作为社区计费依据。</div>
+      <div className="desc" style={{ marginBottom: 8 }}>Token 数为本机估算，与 New API 的实际计费统计可能不同。</div>
       <div className="data-version-list">
         <div className="data-version-row"><span>今日</span><code>{usage ? `${usage.todayCalls} 次，${usage.todayTokens} token` : '…'}</code></div>
         <div className="data-version-row"><span>近 7 天</span><code>{usage ? `${usage.weekCalls} 次，${usage.weekTokens} token` : '…'}</code></div>

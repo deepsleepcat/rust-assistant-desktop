@@ -297,8 +297,23 @@ export function ConversationView({ id, visible }: { id: string; visible: boolean
   // P3：全局流锁（任何对话正在流式回复时都不能发送，与 store 的全局锁一致——
   // 否则切到另一个对话发送会清空输入框却被 store 拒绝，草稿丢失）
   const anyStreaming = useWorkspaceStore((s) => s.aiStreamingConversationId !== null)
-  const accountStatus = useWorkspaceStore((s) => s.communityAuth.status)
   const openSettings = useWorkspaceStore((s) => s.openSettings)
+  const [providerReady, setProviderReady] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    const refreshStatus = () => {
+      void import('../../services/bridge').then(({ getBridge }) => getBridge().ai.keyStatus())
+        .then((status) => { if (alive) setProviderReady(status.configured) })
+        .catch(() => { if (alive) setProviderReady(false) })
+    }
+    refreshStatus()
+    window.addEventListener('new-api-key-status-changed', refreshStatus)
+    return () => {
+      alive = false
+      window.removeEventListener('new-api-key-status-changed', refreshStatus)
+    }
+  }, [visible])
   const activeTabId = useWorkspaceStore((s) => s.activeTabId)
   const editorSelection = useWorkspaceStore((s) => s.editorSelection)
   const references = useWorkspaceStore((s) => s.aiContextDrafts[id])
@@ -332,9 +347,7 @@ export function ConversationView({ id, visible }: { id: string; visible: boolean
     }
   }, [])
 
-  const providerReady = accountStatus === 'signed_in'
-  const checkingAccount = accountStatus === 'checking' || accountStatus === 'loading'
-  const accountHint = checkingAccount ? '正在检查社区登录状态…' : '登录社区后即可使用 AI'
+  const providerHint = '请先在 AI 设置中保存 New API Key'
   const issueReferences = references?.filter((reference) => reference.kind === 'modCheck' || (reference.kind === undefined && reference.diagnostic)) ?? []
   const diagnosticQuestion = issueReferences.length > 1 ? '请解释这些检查结果，并分别给出修正建议。'
     : issueReferences.length === 1 ? issueReferences[0].kind === 'modCheck'
@@ -392,9 +405,9 @@ export function ConversationView({ id, visible }: { id: string; visible: boolean
         {messages.length === 0 ? (
           <div className="conv-empty">
             <AppIcon name="message" size={32} />
-            <div>{conversation?.archived ? '暂无对话消息' : providerReady ? '要做什么模组？' : accountHint}</div>
+            <div>{conversation?.archived ? '暂无对话消息' : providerReady ? '要做什么模组？' : providerHint}</div>
             {!conversation?.archived && providerReady && <div className="stage-hint">可以问代码，也可以让 AI 帮你修改模组。</div>}
-            {!conversation?.archived && !providerReady && !checkingAccount && <button type="button" className="conv-link" onClick={() => openSettings('community')}>去登录社区</button>}
+            {!conversation?.archived && !providerReady && <button type="button" className="conv-link" onClick={() => openSettings('ai')}>打开 AI 设置</button>}
           </div>
         ) : (
           timeline.map((item) =>
@@ -495,7 +508,7 @@ export function ConversationView({ id, visible }: { id: string; visible: boolean
               value={input}
               // 低-5：textarea 不禁用（流式中允许起草下一条；发送守卫已覆盖全部流式场景）
               disabled={!providerReady}
-              placeholder={providerReady ? diagnosticQuestion || '输入你的模组需求…' : accountHint}
+              placeholder={providerReady ? diagnosticQuestion || '输入你的模组需求…' : providerHint}
               aria-label="对话输入框"
               onFocus={() => inputRef.current?.scrollIntoView({ block: 'nearest' })}
               onChange={(e) => {
@@ -531,7 +544,7 @@ export function ConversationView({ id, visible }: { id: string; visible: boolean
                   : anyStreaming
                     ? 'AI 正在其他对话回复，请稍候'
                     : !providerReady
-                      ? accountHint
+                      ? providerHint
                       : 'Enter 发送，Shift+Enter 换行'}
               </span>
               <button
