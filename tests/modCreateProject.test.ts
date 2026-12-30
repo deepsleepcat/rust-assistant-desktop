@@ -61,7 +61,7 @@ describe('mod:createProject', () => {
 
   it('creates a separate project under the selected parent and registers only its root', async () => {
     const result = await invoke('mod:createProject', { title: '新模组', description: '测试描述' }) as { rootPath: string; name: string; musicFailed: string[] }
-    expect(result).toMatchObject({ rootPath: path.join(pickedPath, '新模组'), name: '新模组', musicFailed: [] })
+    expect(result).toMatchObject({ rootPath: await fs.realpath(path.join(pickedPath, '新模组')), name: '新模组', musicFailed: [] })
     expect(await fs.readFile(path.join(result.rootPath, 'mod-info.txt'), 'utf8')).toContain('title: 新模组')
     expect(ctx.roots.has(normalizePath(result.rootPath))).toBe(true)
     expect(ctx.roots.has(normalizePath(pickedPath))).toBe(false)
