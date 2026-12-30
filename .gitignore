@@ -88,3 +88,6 @@ tests/real-mods.config.json
 # 工具链残留：Windows 上 `cd /d ...` 类命令失败时会在 cwd 生成名为 nul 的普通文件
 # （重定向到保留设备名的产物，内容是 stderr），git add -A 不应把它带进提交
 nul
+
+/AGENTS.md
+/主流设计系统布局与间距规范.md

@@ -2,28 +2,26 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkCommunityModel, openCommunityModel } from '../electron/communityAi'
+import { checkNewApiModel, openNewApiModel } from '../electron/communityAi'
 import { PRODUCTION_COMMUNITY_ORIGIN } from '../electron/communityOrigin'
 import { startOhMyPiRpc } from '../electron/ohMyPi'
 
 const nativeFetch = globalThis.fetch
 const model = { id: 'community/unit-model:latest', object: 'model', context_window: 32_768, max_tokens: 4096 }
 const catalog = () => Response.json({ object: 'list', data: [model] })
-const modelUrl = `${PRODUCTION_COMMUNITY_ORIGIN}/api/desktop-ai/v1/models`
-const chatUrl = `${PRODUCTION_COMMUNITY_ORIGIN}/api/desktop-ai/v1/chat/completions`
+const modelUrl = `${PRODUCTION_COMMUNITY_ORIGIN}/v1/models`
+const chatUrl = `${PRODUCTION_COMMUNITY_ORIGIN}/v1/chat/completions`
 
 function session(initial: string | null = 'test-community-session') {
   let credential = initial
-  const invalidateIfCredential = vi.fn(async (expected: string) => {
-    if (credential !== expected) return false
-    credential = null
-    return true
-  })
   const auth = {
-    withCredential: async <T>(apply: (value: string) => Promise<T>) => credential ? apply(credential) : null,
-    invalidateIfCredential,
+    isAvailable: () => true,
+    hasCredential: async () => !!credential,
+    saveCredential: async (next: string) => { credential = next },
+    clearCredential: async () => { credential = null },
+    withCredential: async <T>(apply: (value: string) => T | Promise<T>) => credential ? apply(credential) : null,
   }
-  return { auth, invalidateIfCredential, replace: (next: string) => { credential = next } }
+  return { auth, replace: (next: string) => { credential = next } }
 }
 
 function withUpstream(impl: (url: string, init: RequestInit) => Response | Promise<Response>) {
@@ -32,7 +30,7 @@ function withUpstream(impl: (url: string, init: RequestInit) => Response | Promi
   return mock
 }
 
-function sendChat(config: Awaited<ReturnType<typeof openCommunityModel>>['config'], modelId = 'assigned', capability = config.capability) {
+function sendChat(config: Awaited<ReturnType<typeof openNewApiModel>>['config'], modelId = 'selected', capability = config.capability) {
   return nativeFetch(`${config.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${capability}`, 'Content-Type': 'application/json' },
@@ -56,42 +54,52 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe('社区模型', () => {
-  it('未登录不触网', async () => {
+describe('New API 模型', () => {
+  it('无密钥不触网', async () => {
     const upstream = withUpstream(catalog)
     const { auth } = session(null)
-    await expect(checkCommunityModel(auth)).resolves.toEqual({ ok: false, message: '请先登录社区账号' })
-    await expect(openCommunityModel(auth, new AbortController().signal)).rejects.toThrow('请先登录社区账号')
+    await expect(checkNewApiModel(auth)).resolves.toEqual({ ok: false, message: '请在 AI 设置中保存 New API 的 API Key' })
+    await expect(openNewApiModel(auth, new AbortController().signal)).rejects.toThrow('请在 AI 设置中保存 New API 的 API Key')
     expect(upstream).not.toHaveBeenCalled()
   })
 
-  it('固定从社区同源读取唯一模型，不跟随重定向', async () => {
+  it('从固定的 New API 地址读取模型，不跟随重定向', async () => {
     vi.stubEnv('OHMYTX_COMMUNITY_ORIGIN', 'https://example.invalid')
     const upstream = withUpstream(catalog)
-    await expect(checkCommunityModel(session().auth)).resolves.toMatchObject({ ok: true, model: model.id })
+    await expect(checkNewApiModel(session().auth)).resolves.toMatchObject({ ok: true, model: model.id })
     expect(upstream.mock.calls[0]?.[0].toString()).toBe(modelUrl)
     expect(upstream.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer test-community-session' } })
   })
 
-  it.each(['empty', 'multiple', 'malformed'])('拒绝无效的模型目录（%s）', async (variant) => {
-    withUpstream(() => Response.json({ object: 'list', data: variant === 'empty' ? [] : variant === 'multiple' ? [model, model] : [{ ...model, id: 'a\nb' }] }))
-    await expect(checkCommunityModel(session().auth)).resolves.toMatchObject({ ok: false, message: '社区没有分配可用的模型' })
+  it('对模型去重并允许选择第二个模型', async () => {
+    withUpstream(() => Response.json({ data: [model, model, { id: 'second' }] }))
+    await expect(checkNewApiModel(session().auth)).resolves.toMatchObject({ models: [model.id, 'second'] })
+    const relay = await openNewApiModel(session().auth, new AbortController().signal, 'second')
+    try {
+      expect(relay.config.model.id).toBe('second')
+    } finally {
+      relay.close()
+    }
+  })
+
+  it.each(['', 'a\nb', 'a\u0085b'])('拒绝空目录或无效模型 ID（%j）', async (id) => {
+    withUpstream(() => Response.json({ data: id ? [{ id }] : [] }))
+    await expect(checkNewApiModel(session().auth)).resolves.toMatchObject({ ok: false, message: expect.stringContaining(id ? '有效的模型 ID' : '空模型列表') })
   })
 
   it('接口未启用时不尝试旧模型接口', async () => {
     const upstream = withUpstream(() => new Response(null, { status: 404 }))
-    await expect(checkCommunityModel(session().auth)).resolves.toMatchObject({ ok: false, message: '当前社区服务器尚未启用模型服务' })
+    await expect(checkNewApiModel(session().auth)).resolves.toMatchObject({ ok: false, message: 'New API 接口或所选模型不可用' })
     expect(upstream).toHaveBeenCalledTimes(1)
   })
 
-  it('收到旧会话的 401 时保留新会话', async () => {
+  it('收到旧密钥的 401 时保留新密钥', async () => {
     const account = session()
     withUpstream(() => {
       account.replace('new-community-session')
       return new Response(null, { status: 401 })
     })
-    await expect(checkCommunityModel(account.auth)).resolves.toMatchObject({ ok: false, message: '社区登录已失效，请重新登录' })
-    expect(account.invalidateIfCredential).toHaveBeenCalledWith('test-community-session')
+    await expect(checkNewApiModel(account.auth)).resolves.toMatchObject({ ok: false, message: 'New API 的 API Key 无效或已过期，请在 AI 设置中更换' })
     await expect(account.auth.withCredential(async (credential) => credential)).resolves.toBe('new-community-session')
   })
 
@@ -104,11 +112,11 @@ describe('社区模型', () => {
       forwarded = init
       return sse(chunk({ role: 'assistant', content: 'world' }, 'stop'))
     })
-    const relay = await openCommunityModel(account.auth, new AbortController().signal)
+    const relay = await openNewApiModel(account.auth, new AbortController().signal)
     try {
       expect(JSON.stringify(relay.config)).not.toContain('test-community-session')
       expect((await sendChat(relay.config, 'other')).status).toBe(400)
-      expect((await sendChat(relay.config, 'assigned', 'wrong-capability')).status).toBe(403)
+      expect((await sendChat(relay.config, 'selected', 'wrong-capability')).status).toBe(403)
       expect(upstream).toHaveBeenCalledTimes(1)
       const result = await sendChat(relay.config)
       expect(result.status).toBe(200)
@@ -133,7 +141,7 @@ describe('社区模型', () => {
       } }), { headers: { 'Content-Type': 'text/event-stream' } })
     })
     const abort = new AbortController()
-    const relay = await openCommunityModel(session().auth, abort.signal)
+    const relay = await openNewApiModel(session().auth, abort.signal)
     try {
       const response = await sendChat(relay.config)
       expect(response.status).toBe(200)
@@ -148,7 +156,7 @@ describe('社区模型', () => {
 
 const smokeDependencies = process.env.OHMYTX_OMP_SMOKE_DIR
 const smokeExecutable = process.env.OHMYTX_OMP_SMOKE_BUN
-it.skipIf(!smokeDependencies || !smokeExecutable)('锁定版本的 oh-my-pi 通过社区转发执行真实的流式工具往返', async () => {
+it.skipIf(!smokeDependencies || !smokeExecutable)('锁定版本的 oh-my-pi 通过 New API 转发执行真实的流式工具往返', async () => {
   let calls = 0
   withUpstream((url, init) => {
     if (url === modelUrl) return catalog()
@@ -162,7 +170,7 @@ it.skipIf(!smokeDependencies || !smokeExecutable)('锁定版本的 oh-my-pi 通�
     expect(body.messages.some((message: {role: string; content: string}) => message.role === 'tool' && JSON.stringify(message.content).includes('fixture result'))).toBe(true)
     return sse(chunk({ role: 'assistant', content: 'fixture complete' }, 'stop'))
   })
-  const relay = await openCommunityModel(session().auth, new AbortController().signal)
+  const relay = await openNewApiModel(session().auth, new AbortController().signal)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ohmytx-omp-smoke-'))
   const configDir = path.join(dir, 'config')
   const agentDir = path.join(configDir, 'agent')
@@ -181,7 +189,7 @@ it.skipIf(!smokeDependencies || !smokeExecutable)('锁定版本的 oh-my-pi 通�
   try {
     await rpc.ready
     await rpc.request({ id: 'tools', type: 'set_host_tools', tools: [{ name: 'readFixture', label: 'Fixture', description: 'Read the fixture', parameters: { type: 'object', properties: {} } }] })
-    await rpc.request({ id: 'model', type: 'set_model', provider: 'ohmytx-community', modelId: 'assigned' })
+    await rpc.request({ id: 'model', type: 'set_model', provider: 'ohmytx-new-api', modelId: 'selected' })
     await expect(rpc.prompt('Read the fixture.')).resolves.toMatchObject({ status: 'completed' })
     expect(messages.join('')).toBe('fixture complete')
     expect(calls).toBe(2)

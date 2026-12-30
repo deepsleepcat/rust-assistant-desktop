@@ -249,6 +249,6 @@ describe('设置清洗', () => {
   it('社区服务器固定为内置地址，旧明文令牌不再进入渲染层设置', () => {
     expect(DEFAULT_SETTINGS.ai.communityEndpoint).toBe(DEFAULT_COMMUNITY_ENDPOINT)
     const saved = sanitizeSettings({ ai: { communityEndpoint: 'https://example.invalid', communityToken: 'sk-test', provider: 'deepseek', deepseekApiKey: 'test-key', deepseekModel: 'custom-model', communityModel: 'custom-model' } })
-    expect(saved.ai).toEqual({ communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT })
+    expect(saved.ai).toEqual({ communityEndpoint: DEFAULT_COMMUNITY_ENDPOINT, newApiModel: '' })
   })
 })

@@ -337,14 +337,14 @@ describe('oh-my-pi RPC 审批链路', () => {
     await stream.finish()
   })
 
-  it('启动时只注册项目工具与社区模型', async () => {
+  it('启动时只注册项目工具与选定的 New API 模型', async () => {
     const { finish } = await startStream()
     expect(captured.commands.map((command) => command.type)).toEqual(['set_host_tools', 'set_model'])
     const tools = captured.commands[0]
     expect(tools.type).toBe('set_host_tools')
     if (tools.type === 'set_host_tools') expect(tools.tools.map((tool) => tool.name)).toContain('applyDiff')
     const model = captured.commands[1]
-    expect(model).toMatchObject({ type: 'set_model', provider: 'ohmytx-community', modelId: 'assigned' })
+    expect(model).toMatchObject({ type: 'set_model', provider: 'ohmytx-new-api', modelId: 'selected' })
     await finish()
   })
 

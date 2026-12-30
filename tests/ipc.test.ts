@@ -168,7 +168,7 @@ describe('IPC 通道完整性', () => {
       // app
       'app:info', 'app:flush-done', 'app:checkUpdate', 'app:downloadUpdate', 'app:installUpdate',
       // ai
-      'ai:check', 'ai:approval:respond', 'ai:stream:abort', 'ai:history:list', 'ai:history:restore', 'ai:stream', 'ai:feedback',
+      'ai:key-status', 'ai:key-save', 'ai:key-delete', 'ai:check', 'ai:approval:respond', 'ai:stream:abort', 'ai:history:list', 'ai:history:restore', 'ai:stream', 'ai:feedback',
       // M42 引擎渲染 DLC（宿主只提供插座，引擎由用户自备放进指定目录）
       'dlc:background', 'dlc:list', 'dlc:openDir', 'dlc:grant', 'dlc:render',
       // 0.2.2 常驻会话（炮塔拖动实时预览）
@@ -600,10 +600,11 @@ describe('AI 通道', () => {
     return channels
   }
 
-  it('AI 只接受社区登录，不注册自定义模型或密钥通道', async () => {
+  it('AI 使用独立密钥且不提供读取明文的通道', async () => {
     const channels = setupAi()
-    expect(await invoke(channels, 'ai:check')).toEqual({ ok: false, message: '请先登录社区账号' })
-    expect(channels.has('ai:info')).toBe(false)
+    expect(await invoke(channels, 'ai:check')).toEqual({ ok: false, message: '请在 AI 设置中保存 New API 的 API Key' })
+    expect(await invoke(channels, 'ai:key-status')).toMatchObject({ available: false, configured: false })
+    expect(channels.has('ai:key-get')).toBe(false)
     expect([...channels.keys()].some((channel) => channel.startsWith('ai:credential:'))).toBe(false)
   })
 
@@ -673,14 +674,14 @@ describe('AI 通道', () => {
     await expect(invokeWithEvent(channels, 'ai:stream', event, { messages: huge }, tmp)).rejects.toThrow('对话历史过大')
   })
 
-  it('ai:stream：未登录时提示并释放锁', async () => {
+  it('ai:stream：未配置密钥时提示并释放锁', async () => {
     const channels = setupAi()
     ctx.roots.add(normalizePath(tmp))
     const sent: Array<{ type: string; message?: string }> = []
     const fakeSender = { isDestroyed: () => false, send: (_ch: string, e: unknown) => { sent.push(e as { type: string }) } }
     const result = await invokeWithEvent(channels, 'ai:stream', { sender: fakeSender }, { messages: [{ role: 'user', content: 'hi' }] }, tmp)
-    expect(result).toMatchObject({ outcome: 'error', message: '请先登录社区账号' })
-    expect(sent[0]).toMatchObject({ type: 'error', message: '请先登录社区账号' })
+    expect(result).toMatchObject({ outcome: 'error', message: '请在 AI 设置中保存 New API 的 API Key' })
+    expect(sent[0]).toMatchObject({ type: 'error', message: '请在 AI 设置中保存 New API 的 API Key' })
     expect(ctx.ai.streamActive).toBe(false)
     expect(ctx.ai.cancel).toBeNull()
   })

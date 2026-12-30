@@ -84,7 +84,7 @@ async function listModels(credential: string, signal: AbortSignal): Promise<NewA
   for (const item of data) {
     const model = record(item)
     const id = model?.id
-    if (!model || typeof id !== 'string' || !/^[^\s\x00-\x1f\x7f]{1,256}$/u.test(id) || id.includes(credential)) continue
+    if (!model || typeof id !== 'string' || !/^[^\s\p{Cc}]{1,256}$/u.test(id) || id.includes(credential)) continue
     models.set(id, { id, contextWindow: limit(model.context_window), maxTokens: limit(model.max_tokens), reasoning: model.reasoning === true })
   }
   if (!models.size) throw new NewApiError(503, INVALID_MODEL_ENTRIES)
