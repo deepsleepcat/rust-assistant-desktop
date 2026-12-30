@@ -111,7 +111,7 @@ export class GameVoiceAdvisor {
     await ensureProbe(options)
     if (generation !== this.generation) return
 
-    const child = spawn(options.voiceClient, ['--port', String(PROBE_PORT), '--interval-ms', '150'], {
+    const child = spawn(options.voiceClient, ['--port', String(PROBE_PORT), '--interval-ms', '150', '--pack', 'gemini'], {
       cwd: options.voiceWorkingDirectory,
       detached: false,
       stdio: 'ignore',

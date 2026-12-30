@@ -65,7 +65,7 @@ interface AgentResources {
   voiceWorkingDirectory: string
 }
 
-async function agentResources(): Promise<AgentResources> {
+async function agentResources(requireVoiceAssets = true): Promise<AgentResources> {
   const candidates = [
     path.join(process.resourcesPath, 'app.asar.unpacked', 'public', 'agents'),
     path.resolve(__dirname, '../../public/agents'),
@@ -77,15 +77,23 @@ async function agentResources(): Promise<AgentResources> {
       voiceClient: path.join(dir, 'rust-voice.exe'),
       voiceWorkingDirectory: dir,
     }
+    const assets = requireVoiceAssets
+      ? [
+          path.join(dir, 'assets', 'voice-gemini', 'event', 'enemy_spotted.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'event', 'enemy_damage.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'event', 'enemy_destroyed.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'event', 'unit_produced.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'event', 'unit_destroyed.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'category', 'enemy_spotted', 'land.wav'),
+          path.join(dir, 'assets', 'voice-gemini', 'unit', 'enemy_spotted', 'tank.wav'),
+        ]
+      : []
     try {
       await Promise.all([
         fs.access(resources.jar),
         fs.access(resources.attachClass),
         fs.access(resources.voiceClient),
-        fs.access(path.join(dir, 'assets', 'build_complete.wav')),
-        fs.access(path.join(dir, 'assets', 'unit_produced.wav')),
-        fs.access(path.join(dir, 'assets', 'enemy_damage.wav')),
-        fs.access(path.join(dir, 'assets', 'enemy_spotted.wav')),
+        ...assets.map((file) => fs.access(file)),
       ])
       return resources
     } catch { /* try the next packaged location */ }
@@ -121,7 +129,7 @@ async function startCollector(ctx: IpcContext, runtime: GameRuntime): Promise<vo
   const revision = runtime.collectionRevision
   runtime.monitor.setCollection('attaching')
   try {
-    const resources = await agentResources()
+    const resources = await agentResources(false)
     if (revision !== runtime.collectionRevision) return
     const javaExe = path.join(runtime.gamePath, 'jvm64', 'bin', 'java.exe')
     const recordDir = path.join(ctx.app.getPath('userData'), 'game-records', session.sessionId)

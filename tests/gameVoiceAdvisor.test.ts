@@ -87,7 +87,7 @@ describe('GameVoiceAdvisor 进程生命周期', () => {
     expect(mocks.spawn).toHaveBeenCalledTimes(1)
     expect(mocks.spawn).toHaveBeenCalledWith(
       options.voiceClient,
-      ['--port', '27830', '--interval-ms', '150'],
+      ['--port', '27830', '--interval-ms', '150', '--pack', 'gemini'],
       expect.objectContaining({ cwd: options.voiceWorkingDirectory, detached: false, stdio: 'ignore' }),
     )
     expect(advisor.isRunning()).toBe(true)

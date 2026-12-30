@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -14,7 +15,10 @@ const BATCH_WINDOW: Duration = Duration::from_millis(250);
 const GLOBAL_PLAYBACK_COOLDOWN: Duration = Duration::from_millis(1_200);
 const POST_PLAYBACK_GAP: Duration = Duration::from_millis(300);
 const NORMAL_MAX_AGE: Duration = Duration::from_millis(1_800);
-const MAX_PENDING_DAMAGE: usize = 4;
+const CROWDED_WINDOW: Duration = Duration::from_millis(1_000);
+const CROWDED_THRESHOLD: usize = 8;
+const CROWDED_DURATION: Duration = Duration::from_secs(8);
+const CROWDED_GAP: Duration = Duration::from_secs(5);
 const LEGACY_MAX_MASK: u8 = 127;
 
 const PCM_RATE: usize = 24_000;
@@ -40,10 +44,17 @@ const CATEGORIES: &[&str] = &[
     "mixed",
 ];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum VoicePack {
+    Gemini,
+    Steam,
+}
+
 #[derive(Debug)]
 struct Config {
     port: u16,
     interval: Duration,
+    pack: VoicePack,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -106,6 +117,37 @@ impl Kind {
     fn enabled(self, mask: u8) -> bool {
         self != Self::AttackWave && mask & self as u8 != 0
     }
+
+    fn index(self) -> usize {
+        match self {
+            Self::EnemySpotted => 0,
+            Self::EnemyDamage => 1,
+            Self::ConstructionComplete => 2,
+            Self::UnitProduced => 3,
+            Self::UnitDestroyed => 4,
+            Self::EnemyDestroyed => 5,
+            Self::AttackWave => 6,
+        }
+    }
+
+    fn cooldown(self) -> Duration {
+        match self {
+            Self::EnemySpotted => Duration::from_secs(10),
+            Self::EnemyDamage => Duration::from_secs(6),
+            Self::UnitDestroyed => Duration::from_secs(6),
+            Self::EnemyDestroyed => Duration::from_secs(6),
+            Self::ConstructionComplete => Duration::from_secs(3),
+            Self::UnitProduced => Duration::from_secs(3),
+            Self::AttackWave => Duration::ZERO,
+        }
+    }
+
+    fn crowded_allowed(self) -> bool {
+        matches!(
+            self,
+            Self::EnemyDamage | Self::UnitDestroyed | Self::EnemySpotted
+        )
+    }
 }
 
 #[derive(Debug)]
@@ -140,6 +182,9 @@ struct EventBatcher {
     last_seq: Option<i64>,
     pending: Vec<PendingBatch>,
     next_playback: Option<Instant>,
+    last_played: [Option<Instant>; 7],
+    recent_events: VecDeque<Instant>,
+    crowded_until: Option<Instant>,
 }
 
 impl EventBatcher {
@@ -158,33 +203,31 @@ impl EventBatcher {
             }
             cursor = event.seq;
             if event.kind.enabled(mask) {
+                self.recent_events.push_back(now);
                 self.enqueue(event, now);
             }
         }
         self.last_seq = Some(cursor);
+        while let Some(front) = self.recent_events.front() {
+            if now.saturating_duration_since(*front) >= CROWDED_WINDOW {
+                self.recent_events.pop_front();
+            } else {
+                break;
+            }
+        }
+        if self.recent_events.len() >= CROWDED_THRESHOLD {
+            self.crowded_until = Some(now + CROWDED_DURATION);
+        }
     }
 
     fn enqueue(&mut self, event: Event, now: Instant) {
-        let kind = event.kind;
-        let same_kind = |batch: &PendingBatch| batch.event.kind == kind;
-        let limit = if kind == Kind::EnemyDamage {
-            // The probe sends one hit per engagement. Preserve each hit in FIFO order.
-            MAX_PENDING_DAMAGE
-        } else {
-            if let Some(batch) = self.pending.iter_mut().rev().find(|batch| {
-                same_kind(batch) && now.saturating_duration_since(batch.first_seen) < BATCH_WINDOW
-            }) {
-                batch.merge(event);
-                return;
-            }
-            // Ordinary kinds keep at most a closed batch and a fresh merge window.
-            2
-        };
-        // Prefer fresh alerts if this kind's queue overflows.
-        if self.pending.iter().filter(|batch| same_kind(batch)).count() >= limit {
-            if let Some(oldest) = self.pending.iter().position(same_kind) {
-                self.pending.remove(oldest);
-            }
+        if let Some(batch) = self
+            .pending
+            .iter_mut()
+            .find(|batch| batch.event.kind == event.kind)
+        {
+            batch.merge(event);
+            return;
         }
         self.pending.push(PendingBatch {
             event,
@@ -201,6 +244,9 @@ impl EventBatcher {
     fn disconnect(&mut self) {
         self.last_seq = None;
         self.pending.clear();
+        self.last_played = [None; 7];
+        self.recent_events.clear();
+        self.crowded_until = None;
     }
 
     fn playback_finished(&mut self, at: Instant) {
@@ -216,6 +262,7 @@ impl EventBatcher {
         if self.next_playback.is_some_and(|next| now < next) {
             return None;
         }
+        let crowded = self.crowded_until.is_some_and(|until| now < until);
 
         loop {
             let (index, _) = self
@@ -223,30 +270,33 @@ impl EventBatcher {
                 .iter()
                 .enumerate()
                 .filter(|(_, batch)| {
-                    batch.event.kind == Kind::EnemyDamage
-                        || now.saturating_duration_since(batch.first_seen) >= BATCH_WINDOW
+                    let kind = batch.event.kind;
+                    let ready = kind == Kind::EnemyDamage
+                        || now.saturating_duration_since(batch.first_seen) >= BATCH_WINDOW;
+                    let cooled = self.last_played[kind.index()].is_none_or(|at| {
+                        now.saturating_duration_since(at) >= kind.cooldown()
+                    });
+                    let allowed = !crowded || kind.crowded_allowed();
+                    ready && cooled && allowed
                 })
                 .max_by(|(_, a), (_, b)| {
                     a.event
                         .kind
                         .priority()
                         .cmp(&b.event.kind.priority())
-                        .then_with(|| {
-                            if a.event.kind == Kind::EnemyDamage {
-                                b.event.seq.cmp(&a.event.seq) // FIFO for distinct engagements.
-                            } else {
-                                a.event.seq.cmp(&b.event.seq) // Prefer the newest ready window.
-                            }
-                        })
+                        .then_with(|| a.event.seq.cmp(&b.event.seq))
                 })?;
             let batch = self.pending.remove(index);
             if let Some(sound) = load(&batch.event) {
-                self.next_playback = Some(now + GLOBAL_PLAYBACK_COOLDOWN);
-                if batch.event.kind != Kind::EnemyDamage {
-                    self.pending.retain(|older| {
-                        older.event.kind != batch.event.kind || older.event.seq > batch.event.seq
-                    });
-                }
+                let kind = batch.event.kind;
+                self.last_played[kind.index()] = Some(now);
+                self.next_playback = Some(
+                    now + if crowded {
+                        CROWDED_GAP
+                    } else {
+                        GLOBAL_PLAYBACK_COOLDOWN
+                    },
+                );
                 return Some((batch, sound));
             }
         }
@@ -254,12 +304,13 @@ impl EventBatcher {
 }
 
 fn usage() -> &'static str {
-    "用法: rust-voice [--port N] [--interval-ms N]\n默认端口 27831，默认轮询间隔 150 ms。"
+    "用法: rust-voice [--port N] [--interval-ms N] [--pack gemini|steam]\n默认端口 27831，默认轮询间隔 150 ms，默认语音包 gemini。"
 }
 
 fn parse_config() -> Result<Config, String> {
     let mut port = DEFAULT_PORT;
     let mut interval_ms = DEFAULT_INTERVAL_MS;
+    let mut pack = VoicePack::Gemini;
     let mut args = env::args().skip(1);
 
     while let Some(arg) = args.next() {
@@ -287,6 +338,16 @@ fn parse_config() -> Result<Config, String> {
                     return Err("无效轮询间隔: 0（必须大于 0）".to_string());
                 }
             }
+            "--pack" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--pack 后需要语音包名称（gemini 或 steam）".to_string())?;
+                pack = match value.as_str() {
+                    "gemini" => VoicePack::Gemini,
+                    "steam" => VoicePack::Steam,
+                    other => return Err(format!("未知语音包: {other}（可选 gemini 或 steam）")),
+                };
+            }
             "--help" | "-h" => return Err(usage().to_string()),
             other => return Err(format!("未知参数: {other}\n{}", usage())),
         }
@@ -295,6 +356,7 @@ fn parse_config() -> Result<Config, String> {
     Ok(Config {
         port,
         interval: Duration::from_millis(interval_ms),
+        pack,
     })
 }
 
@@ -430,6 +492,41 @@ fn request_events(port: u16, command: &[u8]) -> Result<String, String> {
     Ok(response)
 }
 
+fn status_item(batch: &PendingBatch) -> String {
+    format!(
+        "{},{},{},{}",
+        batch.event.kind.name(),
+        batch.event.unit_key.as_deref().unwrap_or("-"),
+        batch.event.category.unwrap_or("-"),
+        batch.count
+    )
+}
+
+fn status_line(playing: Option<&str>, pending: &[PendingBatch]) -> String {
+    let mut line = String::from("voice state ");
+    line.push_str(playing.unwrap_or("-"));
+    for batch in pending {
+        line.push('|');
+        line.push_str(&status_item(batch));
+    }
+    line
+}
+
+fn send_status(port: u16, line: &str) {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(250)) {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+        if stream.write_all(line.as_bytes()).is_ok()
+            && stream.write_all(b"\n").is_ok()
+            && stream.flush().is_ok()
+        {
+            let mut response = [0u8; 16];
+            let _ = stream.read(&mut response);
+        }
+    }
+}
+
 fn read_clip(root: &Path, relative: &Path) -> Option<Vec<i16>> {
     let path = root.join(relative).canonicalize().ok()?;
     // Even an otherwise valid name must not follow a link outside the asset root.
@@ -443,7 +540,7 @@ fn read_clip(root: &Path, relative: &Path) -> Option<Vec<i16>> {
         .read_to_end(&mut bytes)
         .ok()?;
     let clip = decode_pcm(&bytes)?;
-    if relative.starts_with("voice") {
+    if relative.starts_with("voice") || relative.starts_with("voice-gemini") {
         trim_voice_padding(clip)
     } else {
         Some(clip)
@@ -463,10 +560,46 @@ fn trim_voice_padding(mut clip: Vec<i16>) -> Option<Vec<i16>> {
     Some(clip)
 }
 
-fn load_alert(event: &Event, mut load: impl FnMut(&Path) -> Option<Vec<i16>>) -> Option<Vec<u8>> {
+fn load_alert(
+    event: &Event,
+    pack: VoicePack,
+    mut load: impl FnMut(&Path) -> Option<Vec<i16>>,
+) -> Option<Vec<u8>> {
     if event.kind == Kind::AttackWave {
         return None;
     }
+    let category = event.category.filter(|name| CATEGORIES.contains(name));
+    let unit = event
+        .unit_key
+        .as_deref()
+        .filter(|key| safe_unit_key(key));
+
+    if pack == VoicePack::Gemini {
+        // The Gemini pack ships complete sentences, so one clip is played as-is:
+        // exact unit phrase, then category phrase, then the generic event phrase.
+        let mut gemini = |folder: &str, name: &str| {
+            load(
+                Path::new("voice-gemini")
+                    .join(folder)
+                    .join(event.kind.name())
+                    .join(format!("{name}.wav"))
+                    .as_path(),
+            )
+        };
+        let clip = unit
+            .and_then(|key| gemini("unit", key))
+            .or_else(|| category.and_then(|name| gemini("category", name)))
+            .or_else(|| {
+                load(
+                    Path::new("voice-gemini")
+                        .join("event")
+                        .join(format!("{}.wav", event.kind.name()))
+                        .as_path(),
+                )
+            })?;
+        return quiet_wav(&[&clip]);
+    }
+
     let mut clip = |folder: &str, name: &str| {
         load(
             Path::new("voice")
@@ -475,7 +608,6 @@ fn load_alert(event: &Event, mut load: impl FnMut(&Path) -> Option<Vec<i16>>) ->
                 .as_path(),
         )
     };
-    let category = event.category.filter(|name| CATEGORIES.contains(name));
 
     if let Some(prefix) = clip("event", event.kind.name()) {
         if let Some(unit) = event
@@ -672,6 +804,9 @@ fn main() {
     let mut probe = Probe::default();
     let mut batcher = EventBatcher::default();
     let mut playback: Option<thread::JoinHandle<Instant>> = None;
+    let mut current_status: Option<String> = None;
+    let mut last_status = String::from("voice state -");
+    let mut last_status_at: Option<Instant> = None;
     let mut consecutive_failures: u64 = 0;
     loop {
         match probe.poll(|command| request_events(config.port, command)) {
@@ -686,15 +821,17 @@ fn main() {
                     if let Ok(finished) = playback.take().unwrap().join() {
                         batcher.playback_finished(finished);
                     }
+                    current_status = None;
                 }
                 // Keep polling while a single synchronous player is busy. The player has
                 // no backlog of its own: any next alert is picked from fresh batches only.
                 if playback.is_none() && cfg!(windows) {
                     if let Some(root) = &assets {
                         if let Some((batch, wav)) = batcher.take_ready(now, |event| {
-                            load_alert(event, |path| read_clip(root, path))
+                            load_alert(event, config.pack, |path| read_clip(root, path))
                         }) {
                             println!("播放 {}（{} 条事件）", batch.event.kind.name(), batch.count);
+                            current_status = Some(status_item(&batch));
                             playback = Some(thread::spawn(move || {
                                 play_wav(wav);
                                 Instant::now()
@@ -710,6 +847,15 @@ fn main() {
                     eprintln!("探针轮询失败（连续第 {consecutive_failures} 次）: {error}");
                 }
             }
+        }
+        let line = status_line(current_status.as_deref(), &batcher.pending);
+        let now = Instant::now();
+        if line != last_status
+            || last_status_at.is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_secs(2))
+        {
+            send_status(config.port, &line);
+            last_status = line;
+            last_status_at = Some(now);
         }
         thread::sleep(config.interval);
     }
@@ -741,8 +887,8 @@ mod tests {
     }
 
     // Fake each available clip with a distinct sample, then inspect the rendered PCM.
-    fn render(event: &Event, clips: &[(&str, i16)]) -> Option<Vec<i16>> {
-        let wav = load_alert(event, |path| {
+    fn render_with(event: &Event, pack: VoicePack, clips: &[(&str, i16)]) -> Option<Vec<i16>> {
+        let wav = load_alert(event, pack, |path| {
             clips
                 .iter()
                 .find(|(name, _)| path == Path::new(name))
@@ -754,6 +900,10 @@ mod tests {
                 .filter(|&sample| sample != 0)
                 .collect(),
         )
+    }
+
+    fn render(event: &Event, clips: &[(&str, i16)]) -> Option<Vec<i16>> {
+        render_with(event, VoicePack::Steam, clips)
     }
 
     #[test]
@@ -860,7 +1010,7 @@ mod tests {
         assert!(!safe_unit_key(&"x".repeat(129)));
         assert!(safe_unit_key("Tank_5-a"));
         let mut injected = event(1, Kind::UnitProduced, Some("../tank"), Some("../air"));
-        assert!(load_alert(&injected, |path| {
+        assert!(load_alert(&injected, VoicePack::Steam, |path| {
             assert!([
                 Path::new("voice/event/unit_produced.wav"),
                 Path::new("unit_produced.wav")
@@ -910,7 +1060,7 @@ mod tests {
         assert_eq!(first.count, 2);
         assert_eq!(first.event.unit_key, None);
         assert_eq!(first.event.category, Some("land"));
-        let later = start + BATCH_WINDOW + GLOBAL_PLAYBACK_COOLDOWN;
+        let later = start + BATCH_WINDOW + produced.cooldown();
         batcher.ingest(
             127,
             vec![event(4, produced, Some("bomber"), Some("air"))],
@@ -924,7 +1074,7 @@ mod tests {
                 .as_deref(),
             Some("bomber")
         );
-        let burst = later + BATCH_WINDOW + GLOBAL_PLAYBACK_COOLDOWN;
+        let burst = later + BATCH_WINDOW + produced.cooldown();
         batcher.ingest(
             127,
             vec![
@@ -957,7 +1107,7 @@ mod tests {
     }
 
     #[test]
-    fn first_hits_from_distinct_engagements_do_not_merge_and_play_in_order() {
+    fn merges_hits_from_same_burst_and_respects_damage_cooldown() {
         let at = Instant::now();
         let mut batcher = started(at);
         let (mask, events) = parse_voice_response(concat!(
@@ -968,15 +1118,17 @@ mod tests {
         .unwrap();
         batcher.ingest(mask, events, at);
         let first = ready(&mut batcher, at).unwrap();
-        assert_eq!((first.event.seq, first.count), (2, 1));
+        assert_eq!((first.event.seq, first.count), (2, 2));
+        assert!(batcher.pending.is_empty());
+        let near = at + Kind::EnemyDamage.cooldown() - Duration::from_millis(500);
+        batcher.ingest(63, vec![event(4, Kind::EnemyDamage, None, None)], near);
         assert!(ready(
             &mut batcher,
-            at + GLOBAL_PLAYBACK_COOLDOWN - Duration::from_millis(1)
+            at + Kind::EnemyDamage.cooldown() - Duration::from_millis(1)
         )
         .is_none());
-        let second = ready(&mut batcher, at + GLOBAL_PLAYBACK_COOLDOWN).unwrap();
-        assert_eq!((second.event.seq, second.count), (3, 1));
-        assert!(batcher.pending.is_empty());
+        let second = ready(&mut batcher, at + Kind::EnemyDamage.cooldown()).unwrap();
+        assert_eq!(second.event.seq, 4);
     }
 
     #[test]
@@ -995,7 +1147,14 @@ mod tests {
         assert_eq!(events.len(), 4);
         for wave in &events[..3] {
             assert_eq!(wave.kind, Kind::AttackWave);
-            assert!(load_alert(wave, |_| panic!("a retired wave must not load audio")).is_none());
+            assert!(load_alert(wave, VoicePack::Steam, |_| panic!(
+                "a retired wave must not load audio"
+            ))
+            .is_none());
+            assert!(load_alert(wave, VoicePack::Gemini, |_| panic!(
+                "a retired wave must not load audio"
+            ))
+            .is_none());
         }
         batcher.ingest(mask, events, at);
         assert_eq!(batcher.pending.len(), 1);
@@ -1013,13 +1172,15 @@ mod tests {
             let at = start + BATCH_WINDOW * seq as u32;
             batcher.ingest(127, vec![event(seq, Kind::UnitProduced, None, None)], at);
         }
-        assert_eq!(batcher.pending.len(), 2);
-        assert_eq!(batcher.pending[0].event.seq, 4);
+        assert_eq!(batcher.pending.len(), 1);
+        assert_eq!(batcher.pending[0].event.seq, 2);
+        assert_eq!(batcher.pending[0].count, 4);
         let burst = start + NORMAL_MAX_AGE + BATCH_WINDOW * 5;
         let damage = |seq| event(seq, Kind::EnemyDamage, None, None);
         batcher.ingest(63, (6..12).map(damage).collect(), burst);
-        assert_eq!(batcher.pending.len(), MAX_PENDING_DAMAGE);
-        assert_eq!(ready(&mut batcher, burst).unwrap().event.seq, 8);
+        assert_eq!(batcher.pending.len(), 1);
+        let batch = ready(&mut batcher, burst).unwrap();
+        assert_eq!((batch.event.seq, batch.count), (6, 6));
         let expired = burst + NORMAL_MAX_AGE;
         assert!(ready(&mut batcher, expired).is_none());
         batcher.ingest(63, vec![damage(12)], expired);
@@ -1042,11 +1203,109 @@ mod tests {
         batcher.ingest(63, vec![damage(2)], start);
         assert!(ready(&mut batcher, start).is_some());
         let finished = start + Duration::from_secs(2);
-        batcher.ingest(63, vec![damage(3)], finished);
         batcher.playback_finished(finished);
         let next = finished + POST_PLAYBACK_GAP;
+        batcher.ingest(
+            63,
+            vec![damage(3)],
+            next - Duration::from_millis(500),
+        );
         assert!(ready(&mut batcher, next - Duration::from_millis(1)).is_none());
-        assert_eq!(ready(&mut batcher, next).unwrap().event.seq, 3);
+        assert!(ready(&mut batcher, next).is_none());
+        let cooled = start + Kind::EnemyDamage.cooldown();
+        batcher.ingest(63, vec![damage(4)], cooled - Duration::from_millis(400));
+        assert!(ready(&mut batcher, cooled - Duration::from_millis(1)).is_none());
+        assert_eq!(ready(&mut batcher, cooled).unwrap().event.seq, 4);
+    }
+
+    #[test]
+    fn merges_spotted_burst_into_single_batch_with_count() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let events = (2..12)
+            .map(|seq| event(seq, Kind::EnemySpotted, Some("tank"), Some("land")))
+            .collect();
+        batcher.ingest(63, events, start);
+        assert_eq!(batcher.pending.len(), 1);
+        let batch = ready(&mut batcher, start + BATCH_WINDOW).unwrap();
+        assert_eq!(batch.count, 10);
+        assert_eq!(batch.event.unit_key.as_deref(), Some("tank"));
+        assert_eq!(batch.event.category, Some("land"));
+    }
+
+    #[test]
+    fn per_kind_cooldown_suppresses_repeated_alerts() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let spotted = |seq| event(seq, Kind::EnemySpotted, Some("tank"), Some("land"));
+        batcher.ingest(63, vec![spotted(2)], start);
+        assert!(ready(&mut batcher, start + BATCH_WINDOW).is_some());
+        let played_at = start + BATCH_WINDOW;
+        let mid = played_at + GLOBAL_PLAYBACK_COOLDOWN + Duration::from_millis(100);
+        batcher.ingest(63, vec![spotted(3)], mid);
+        assert!(ready(&mut batcher, mid).is_none());
+        let just_before = played_at + Kind::EnemySpotted.cooldown() - Duration::from_millis(500);
+        batcher.ingest(63, vec![spotted(4)], just_before);
+        assert!(ready(
+            &mut batcher,
+            played_at + Kind::EnemySpotted.cooldown() - Duration::from_millis(1)
+        )
+        .is_none());
+        let allowed = played_at + Kind::EnemySpotted.cooldown();
+        assert_eq!(ready(&mut batcher, allowed).unwrap().event.seq, 4);
+    }
+
+    #[test]
+    fn crowded_mode_suppresses_low_priority_and_enforces_gap() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let produced = (2..10)
+            .map(|seq| event(seq, Kind::UnitProduced, Some("tank"), Some("land")))
+            .collect();
+        batcher.ingest(127, produced, start);
+        assert!(ready(&mut batcher, start + BATCH_WINDOW).is_none());
+
+        let first_at = start + Duration::from_millis(100);
+        batcher.ingest(127, vec![event(10, Kind::EnemyDamage, None, None)], first_at);
+        let first = ready(&mut batcher, first_at).unwrap();
+        assert_eq!(first.event.kind, Kind::EnemyDamage);
+
+        let gap_end = first_at + CROWDED_GAP;
+        let near = gap_end - Duration::from_millis(500);
+        batcher.ingest(
+            127,
+            vec![event(11, Kind::EnemySpotted, Some("tank"), Some("land"))],
+            near,
+        );
+        assert!(ready(&mut batcher, gap_end - Duration::from_millis(1)).is_none());
+        let second = ready(&mut batcher, gap_end).unwrap();
+        assert_eq!(second.event.kind, Kind::EnemySpotted);
+
+        let recovered_at = gap_end + CROWDED_GAP;
+        batcher.ingest(
+            127,
+            vec![event(12, Kind::UnitProduced, Some("tank"), Some("land"))],
+            recovered_at - Duration::from_millis(500),
+        );
+        assert!(ready(&mut batcher, recovered_at).unwrap().event.kind == Kind::UnitProduced);
+    }
+
+    #[test]
+    fn disconnect_clears_spam_state() {
+        let start = Instant::now();
+        let mut batcher = started(start);
+        let events = (2..12)
+            .map(|seq| event(seq, Kind::EnemySpotted, Some("tank"), Some("land")))
+            .collect();
+        batcher.ingest(63, events, start);
+        assert!(batcher.crowded_until.is_some());
+        assert!(ready(&mut batcher, start + BATCH_WINDOW).is_some());
+        assert!(batcher.last_played[Kind::EnemySpotted.index()].is_some());
+        batcher.disconnect();
+        assert!(batcher.last_played.iter().all(Option::is_none));
+        assert!(batcher.recent_events.is_empty());
+        assert!(batcher.crowded_until.is_none());
+        assert!(batcher.pending.is_empty());
     }
 
     #[test]
@@ -1096,6 +1355,68 @@ mod tests {
     }
 
     #[test]
+    fn gemini_pack_plays_one_complete_sentence_with_unit_then_category_then_generic() {
+        let produced = event(2, Kind::UnitProduced, Some("tank"), Some("land"));
+        let clips = [
+            ("voice-gemini/event/unit_produced.wav", 1),
+            ("voice-gemini/category/unit_produced/land.wav", 2),
+            ("voice-gemini/unit/unit_produced/tank.wav", 3),
+        ];
+        assert_eq!(
+            render_with(&produced, VoicePack::Gemini, &clips),
+            Some(vec![3])
+        );
+        assert_eq!(
+            render_with(&produced, VoicePack::Gemini, &clips[..2]),
+            Some(vec![2])
+        );
+        assert_eq!(
+            render_with(&produced, VoicePack::Gemini, &clips[..1]),
+            Some(vec![1])
+        );
+        assert_eq!(render_with(&produced, VoicePack::Gemini, &[]), None);
+
+        let built = event(
+            3,
+            Kind::ConstructionComplete,
+            Some("landFactory"),
+            Some("building"),
+        );
+        assert_eq!(
+            render_with(
+                &built,
+                VoicePack::Gemini,
+                &[
+                    ("voice-gemini/category/construction_complete/building.wav", 5),
+                    ("voice-gemini/unit/construction_complete/landFactory.wav", 6),
+                ]
+            ),
+            Some(vec![6])
+        );
+        assert_eq!(
+            render_with(
+                &built,
+                VoicePack::Gemini,
+                &[("voice-gemini/category/construction_complete/building.wav", 5)]
+            ),
+            Some(vec![5])
+        );
+
+        let injected = event(4, Kind::EnemySpotted, Some("../tank"), Some("land"));
+        assert_eq!(
+            render_with(
+                &injected,
+                VoicePack::Gemini,
+                &[
+                    ("voice-gemini/unit/enemy_spotted/../tank.wav", 1),
+                    ("voice-gemini/category/enemy_spotted/land.wav", 2),
+                ]
+            ),
+            Some(vec![2])
+        );
+    }
+
+    #[test]
     fn damage_uses_current_phrase_even_without_a_victim_label() {
         let damage = event(2, Kind::EnemyDamage, None, None);
         let clips = [("voice/event/enemy_damage.wav", 1), ("enemy_damage.wav", 2)];
@@ -1115,7 +1436,7 @@ mod tests {
             .into_iter()
             .filter(|kind| kind.legacy_wav().is_some())
         {
-            let wav = load_alert(&event(2, kind, None, None), |path| {
+            let wav = load_alert(&event(2, kind, None, None), VoicePack::Steam, |path| {
                 (Some(path) == kind.legacy_wav().map(Path::new)).then(|| full.to_vec())
             })
             .unwrap();

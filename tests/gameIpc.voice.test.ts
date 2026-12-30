@@ -77,7 +77,15 @@ beforeEach(async () => {
     path.join('assets', 'unit_produced.wav'),
     path.join('assets', 'enemy_damage.wav'),
     path.join('assets', 'enemy_spotted.wav'),
+    path.join('assets', 'voice-gemini', 'event', 'enemy_spotted.wav'),
+    path.join('assets', 'voice-gemini', 'event', 'enemy_damage.wav'),
+    path.join('assets', 'voice-gemini', 'event', 'enemy_destroyed.wav'),
+    path.join('assets', 'voice-gemini', 'event', 'unit_produced.wav'),
+    path.join('assets', 'voice-gemini', 'event', 'unit_destroyed.wav'),
+    path.join('assets', 'voice-gemini', 'category', 'enemy_spotted', 'land.wav'),
+    path.join('assets', 'voice-gemini', 'unit', 'enemy_spotted', 'tank.wav'),
   ]) {
+    await fs.mkdir(path.dirname(path.join(agentsDir, file)), { recursive: true })
     await fs.writeFile(path.join(agentsDir, file), 'test-resource')
   }
   originalResourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
