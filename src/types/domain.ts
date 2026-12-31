@@ -67,6 +67,8 @@ export interface AppSettings {
   fontFamily: string
   /** 编辑器字号 12-20 */
   fontSize: number
+  /** 编辑器内容停止变化后是否自动保存到文件 */
+  editorAutoSave: boolean
   /** 编辑器局部颜色覆盖；空对象表示全部跟随主题。 */
   editorColors: EditorColors
   /** 左侧项目栏宽度 */

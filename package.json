@@ -1,6 +1,6 @@
 {
   "name": "rust-assistant-desktop",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "license": "LicenseRef-MITNC-1.1",
   "description": "铁锈工坊 · 铁锈战争模组开发工作台（电脑版）",
@@ -83,6 +83,7 @@
       "public/agents/**"
     ],
     "win": {
+      "executableName": "rust-assistant-desktop",
       "target": [
         "nsis",
         "portable"

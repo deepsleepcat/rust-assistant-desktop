@@ -87,6 +87,7 @@ export function EditorAutosaveRecovery() {
       if (draftTimers.has(tab.id)) clearTimeout(draftTimers.get(tab.id))
       if (saveTimers.has(tab.id)) clearTimeout(saveTimers.get(tab.id))
       draftTimers.set(tab.id, setTimeout(() => { draftTimers.delete(tab.id); put(tab, pid, root) }, DRAFT_DELAY))
+      if (!useWorkspaceStore.getState().settings.editorAutoSave) return
       saveTimers.set(tab.id, setTimeout(() => {
         saveTimers.delete(tab.id)
         const task = useWorkspaceStore.getState().saveTab(tab.id)
@@ -100,7 +101,8 @@ export function EditorAutosaveRecovery() {
             reported.add(`external:${tab.id}`)
             put(current, pid, root)
           }
-          if (current?.dirty && useWorkspaceStore.getState().activeProjectId === pid) schedule(current, pid, root)
+          if (!useWorkspaceStore.getState().settings.editorAutoSave) return
+          if (current?.dirty && !current.externalChanged && useWorkspaceStore.getState().activeProjectId === pid) schedule(current, pid, root)
           else setSaveStatus(ok ? 'saved' : 'attention')
         }).finally(() => saving.delete(tab.id))
       }, SAVE_DELAY))
@@ -118,7 +120,7 @@ export function EditorAutosaveRecovery() {
       saveTimers.clear()
       const state = useWorkspaceStore.getState()
       const project = state.projects.find((p) => p.id === state.activeProjectId)
-      const pending = project
+      const pending = project && state.settings.editorAutoSave
         ? state.openTabs.filter((tab) => tab.dirty || tab.pendingRepair).map((tab) => {
             const existing = saving.get(tab.id)
             if (existing) return existing
@@ -141,6 +143,14 @@ export function EditorAutosaveRecovery() {
 
     const unsubscribe = useWorkspaceStore.subscribe((state, prev) => {
       const project = state.projects.find((p) => p.id === state.activeProjectId)
+      if (state.settings.editorAutoSave !== prev.settings.editorAutoSave) {
+        for (const timer of saveTimers.values()) clearTimeout(timer)
+        saveTimers.clear()
+        if (!state.settings.editorAutoSave) setSaveStatus('idle')
+        else if (project) {
+          for (const tab of state.openTabs) if ((tab.dirty || tab.pendingRepair) && !tab.externalChanged) schedule(tab, project.id, project.rootPath)
+        }
+      }
       if (state.activeProjectId !== projectId) {
         captureDirty(prev)
         projectId = state.activeProjectId

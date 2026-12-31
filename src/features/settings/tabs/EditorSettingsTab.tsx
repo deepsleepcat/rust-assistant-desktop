@@ -106,6 +106,15 @@ export function EditorSettingsTab() {
         />
         <span style={{ width: 34, textAlign: 'right', fontSize: 12, color: 'var(--text-2)' }}>{settings.fontSize}px</span>
       </div>
+      <label className="checker-item">
+        <input
+          type="checkbox"
+          checked={settings.editorAutoSave}
+          onChange={(e) => updateSettings({ editorAutoSave: e.target.checked })}
+        />
+        <span className="checker-name">编辑器自动保存</span>
+        <span className="checker-desc">停止编辑约 1.5 秒后保存到文件。关闭后请手动保存，恢复草稿仍会保留。</span>
+      </label>
       <div className="setting-divider" />
       <div className="setting-title">字体颜色</div>
       <div className="desc" style={{ marginBottom: 8 }}>默认跟随当前主题；自定义颜色会在切换主题后保留。</div>
